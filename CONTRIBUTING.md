@@ -11,6 +11,8 @@
 | JDK | 17（Android Gradle Plugin 8 及以上使用） |
 | IDE | Android Studio（最新稳定版） |
 | Git | 本机位于 `D:\Git`，未加入 PATH，命令行走完整路径或在 Git Bash 中操作 |
+| Gradle | 仓库已带 wrapper，首次构建会自动下载 8.7，Windows 用 `gradlew.bat`，其余用 `./gradlew` |
+| 网络 | 若 JVM 下载依赖出现 PKIX 证书错误，说明流量走代理但 JVM 没走代理，在用户级 `%USERPROFILE%\.gradle\gradle.properties` 里配代理即可，不要把代理配置提交到仓库 |
 | 演示机 | Android 11 及以上真机，固定一两台，不随意更换 |
 
 首次拉取：
