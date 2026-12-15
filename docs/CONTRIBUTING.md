@@ -8,8 +8,9 @@
 
 | 项目 | 要求 |
 | --- | --- |
-| JDK | 17（Android Gradle Plugin 8 及以上使用） |
-| IDE | Android Studio（最新稳定版） |
+| JDK | 17 及以上，本机可用 `JAVA_HOME=D:\java21` |
+| SDK | 本机位于 `D:\Android\android-sdk`，已含 android-34、android-35、build-tools 35.0.0 |
+| IDE | 可选，能装 Android Studio 最好，命令行构建同样可行 |
 | Git | 本机位于 `D:\Git`，未加入 PATH，命令行走完整路径或在 Git Bash 中操作 |
 | Gradle | 仓库已带 wrapper，首次构建会自动下载 8.7，Windows 用 `gradlew.bat`，其余用 `./gradlew` |
 | 网络 | 若 JVM 下载依赖出现 PKIX 证书错误，说明流量走代理但 JVM 没走代理，在用户级 `%USERPROFILE%\.gradle\gradle.properties` 里配代理即可，不要把代理配置提交到仓库 |
@@ -28,6 +29,30 @@ git checkout app
 ```
 
 第一次推送分支用 `git push -u origin app`，之后直接 `git push`。
+
+### 本机构建配置（每个人都要做一次）
+
+1. 在项目根目录新建 `local.properties`，写入本机 SDK 路径：
+
+```
+sdk.dir=D\:\\Android\\android-sdk
+```
+
+该文件已被 `.gitignore` 忽略，不要提交，也不要写成别人的路径。
+
+2. 构建调试包：
+
+```
+gradlew.bat :app:assembleDebug
+```
+
+产物在 `app\build\outputs\apk\debug\app-debug.apk`，可用 `D:\Android\android-sdk\platform-tools\adb.exe` 安装到真机。
+
+3. 三个模块统一 `compileSdk = 34`、`buildToolsVersion = "35.0.0"`。若本机只有 build-tools 34，要么装 35，要么三人商量后一起把三处一起改回 34，不允许只改自己模块。
+
+4. 项目路径含中文，`gradle.properties` 已开启 `android.overridePathCheck` 放行。若出现 aapt2 相关报错，把项目搬到纯英文路径再试。
+
+5. `build/` 与 `.gradle/` 是本地缓存，不提交；清掉不影响仓库内容，只是下次构建会慢一些。
 
 ---
 
