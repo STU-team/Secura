@@ -68,7 +68,7 @@ git clone https://github.com/STU-team/Secura.git
 
 - 只改自己代码区，需要别的模块改动时提需求，不直接动手
 - `AndroidManifest.xml`、`build.gradle`、`strings.xml` 由 A 统一维护
-- 识别结果结构（见任务分工第三节）任何字段调整，先在群里说，改完当天同步
+- 识别结果结构（见任务分工第六节 接口约定）任何字段调整，先在群里说，改完当天同步
 
 ---
 
