@@ -22,10 +22,10 @@ git clone https://github.com/STU-team/Secura.git
 拉取后先确认 `git remote -v` 指向 `STU-team/Secura`，然后切到自己的分支再开工：
 
 ```
-git checkout dev/a
+git checkout app
 ```
 
-第一次推送分支用 `git push -u origin dev/a`，之后直接 `git push`。
+第一次推送分支用 `git push -u origin app`，之后直接 `git push`。
 
 ---
 
@@ -34,8 +34,8 @@ git checkout dev/a
 分支：
 
 - `main` 为可演示分支，任何时刻都应该能构建成功，禁止直接提交，只能通过 PR 合入
-- 三人各有一条固定开发分支：A 用 `dev/a`，B 用 `dev/b`，C 用 `dev/c`，日常改动都提在自己的分支上
-- 需要按任务隔离时，从自己分支拉子分支，命名 `dev/a-A5` 这种形式，做完合回自己的分支
+- 三人各有一条固定开发分支，按功能命名：A 用 `app`，B 用 `recognize`，C 用 `flow`，日常改动都提在自己的分支上
+- 需要按任务隔离时，从自己分支拉子分支，命名 `appA5` 这种形式，做完合回自己的分支
 - 自己分支上的内容攒够一个完整任务再提 PR 到 `main`，一个任务只提一次
 - PR 由另外两人中的一人审，不能自己合并自己提的 PR
 - 合并后把自己的分支同步到最新 `main`，避免堆积冲突
