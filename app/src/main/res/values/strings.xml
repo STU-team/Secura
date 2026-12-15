@@ -2,4 +2,24 @@
 <resources>
     <string name="app_name">Secura</string>
     <string name="app_subtitle">安引</string>
+
+    <string name="permission_title">使用前需要开启三项设置</string>
+    <string name="permission_subtitle">三项都开启后才能给出引导，任何一项没开都不会工作</string>
+
+    <string name="permission_overlay_name">显示在其他应用上层</string>
+    <string name="permission_overlay_desc">用于在屏幕上显示高亮与提示</string>
+
+    <string name="permission_accessibility_name">无障碍辅助</string>
+    <string name="permission_accessibility_desc">用于识别当前页面，只读取界面上的文字与按钮位置</string>
+
+    <string name="permission_notification_name">通知</string>
+    <string name="permission_notification_desc">用于提示引导状态</string>
+
+    <string name="status_granted">已开启</string>
+    <string name="status_denied">未开启</string>
+    <string name="action_grant">去开启</string>
+    <string name="action_granted">已完成</string>
+
+    <string name="privacy_note">不读取密码、验证码、银行卡与聊天内容，屏幕信息只在本机处理，退出后不保留</string>
+    <string name="accessibility_service_desc">识别当前页面上的文字与按钮位置，用于给出操作引导。不读取密码与验证码。</string>
 </resources>
