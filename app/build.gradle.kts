@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.stuteam.secura"
     compileSdk = 34
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.stuteam.secura"

@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.stuteam.secura.recognize"
     compileSdk = 34
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         minSdk = 26
