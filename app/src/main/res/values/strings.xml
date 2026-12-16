@@ -45,6 +45,9 @@
 
     <string name="guide_demo_hint">这里会圈出要点的按钮</string>
     <string name="guide_status_checking">正在看这一页</string>
+    <string name="guide_status_unsure">这一页没认出来</string>
+    <string name="guide_tap_here">点这里</string>
+    <string name="guide_exit">退出引导</string>
 
     <string name="risk_title">这可能是付款页</string>
     <string name="risk_badge">先停下</string>

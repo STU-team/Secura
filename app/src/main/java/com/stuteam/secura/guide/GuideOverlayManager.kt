@@ -4,7 +4,12 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
+import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
 import android.view.WindowManager
+import android.widget.Button
 import com.stuteam.secura.R
 import com.stuteam.secura.flow.GuideState
 import com.stuteam.secura.guard.GuardController
@@ -22,6 +27,13 @@ class GuideOverlayManager(
     private var view: GuideOverlayView? = null
     private var params: WindowManager.LayoutParams? = null
 
+    // 退出按钮单独一个窗口，尺寸只占按钮本身，页面其它位置照样能点
+    private var exitView: View? = null
+    private var exitParams: WindowManager.LayoutParams? = null
+
+    private var lastHint = ""
+    private var lastTarget: Rect? = null
+
     init {
         GuardController.addListener(this)
     }
@@ -30,9 +42,13 @@ class GuideOverlayManager(
         get() = view != null
 
     fun show(hint: String, target: Rect?) {
+        lastHint = hint
+        lastTarget = target
+
         val existing = view
         if (existing != null) {
             existing.setStep(target, hint)
+            showExit()
             return
         }
 
@@ -62,10 +78,18 @@ class GuideOverlayManager(
         }
         view = overlay
         params = lp
+        showExit()
     }
 
     fun update(hint: String, target: Rect?) {
+        lastHint = hint
+        lastTarget = target
         view?.setStep(target, hint)
+    }
+
+    /** 顶部状态条文字，认出这一页之前和之后都靠它说明现在在做什么 */
+    fun updateStatus(status: String) {
+        view?.setStatus(status)
     }
 
     /** 旋转、分屏或状态栏变化后重新取安全区，正在显示的引导同步刷新 */
@@ -73,7 +97,7 @@ class GuideOverlayManager(
         screen = environment
         val existing = view ?: return
         applySafeArea(existing)
-        existing.setStep(demoRect(), context.getString(R.string.guide_demo_hint))
+        existing.setStep(lastTarget, lastHint)
     }
 
     fun hide() {
@@ -81,6 +105,7 @@ class GuideOverlayManager(
         runCatching { windowManager.removeView(overlay) }
         view = null
         params = null
+        hideExit()
     }
 
     fun release() {
@@ -90,10 +115,45 @@ class GuideOverlayManager(
 
     override fun onGuardStateChanged(state: GuideState, trigger: GuardController.Trigger) {
         if (state == GuideState.GUIDING) {
-            show(context.getString(R.string.guide_demo_hint), demoRect())
+            show("", null)
         } else {
             hide()
         }
+    }
+
+    private fun showExit() {
+        if (exitView != null) return
+
+        val themed = ContextThemeWrapper(context, R.style.Theme_Secura)
+        val button = LayoutInflater.from(themed).inflate(R.layout.overlay_exit, null)
+        button.findViewById<Button>(R.id.guideExit).setOnClickListener {
+            GuardController.exit()
+        }
+
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        lp.y = (72 * context.resources.displayMetrics.density).toInt()
+
+        try {
+            windowManager.addView(button, lp)
+        } catch (e: Exception) {
+            return
+        }
+        exitView = button
+        exitParams = lp
+    }
+
+    private fun hideExit() {
+        val button = exitView ?: return
+        runCatching { windowManager.removeView(button) }
+        exitView = null
+        exitParams = null
     }
 
     private fun applySafeArea(overlay: GuideOverlayView) {
@@ -101,22 +161,6 @@ class GuideOverlayManager(
         overlay.setSafeArea(
             environment?.statusBarHeightPx ?: 0,
             environment?.navBarHeightPx ?: 0
-        )
-    }
-
-    // 识别模块接入前的示例高亮，位置随屏幕尺寸变化
-    private fun demoRect(): Rect {
-        val metrics = context.resources.displayMetrics
-        val width = screen?.widthPx ?: metrics.widthPixels
-        val height = screen?.heightPx ?: metrics.heightPixels
-        val halfWidth = (width * 0.24f).toInt()
-        val halfHeight = (width * 0.10f).toInt()
-        val centerY = height / 2
-        return Rect(
-            width / 2 - halfWidth,
-            centerY - halfHeight,
-            width / 2 + halfWidth,
-            centerY + halfHeight
         )
     }
 }

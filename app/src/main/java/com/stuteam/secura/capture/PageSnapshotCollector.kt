@@ -13,16 +13,23 @@ object PageSnapshotCollector {
         if (root == null) return PageSnapshot(packageName, emptyList())
 
         val nodes = mutableListOf<PageNode>()
-        walk(root, 0, nodes)
+        walk(root, 0, false, nodes)
         return PageSnapshot(packageName, nodes)
     }
 
-    private fun walk(node: AccessibilityNodeInfo, depth: Int, out: MutableList<PageNode>) {
+    private fun walk(
+        node: AccessibilityNodeInfo,
+        depth: Int,
+        insideClickable: Boolean,
+        out: MutableList<PageNode>
+    ) {
         if (out.size >= MAX_NODES || depth > MAX_DEPTH) return
 
         val text = node.text?.toString().orEmpty()
         val desc = node.contentDescription?.toString().orEmpty()
         val isPassword = node.isPassword
+        // 整行条目常常只有外层可点、文字在子节点上，把父层的可点状态带下来
+        val clickableHere = insideClickable || node.isClickable
 
         if ((text.isNotEmpty() || desc.isNotEmpty()) && !isPassword) {
             val bounds = Rect()
@@ -32,7 +39,7 @@ object PageSnapshotCollector {
                     text = text,
                     desc = desc,
                     className = node.className?.toString().orEmpty(),
-                    clickable = node.isClickable,
+                    clickable = clickableHere,
                     bounds = bounds
                 )
             )
@@ -40,7 +47,7 @@ object PageSnapshotCollector {
 
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
-            walk(child, depth + 1, out)
+            walk(child, depth + 1, clickableHere, out)
             if (out.size >= MAX_NODES) return
         }
     }
