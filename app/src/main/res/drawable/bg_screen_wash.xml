@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 底：虚焦人影的雾光照片，压一层薄白纱，再用边缘暗角收住画面 -->
+<!-- 底：虚焦人影照片，白边与柔光已烘进图里，单层绘制，避免出现色阶接缝 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
     <item>
@@ -8,28 +8,4 @@
             android:src="@drawable/bg_glass" />
     </item>
 
-    <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:centerColor="#33FBFAF5"
-                android:endColor="#4DF1F3EC"
-                android:startColor="#1FFBFCF8" />
-        </shape>
-    </item>
-
-    <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:centerX="0.5"
-                android:centerY="0.5"
-                android:gradientRadius="560dp"
-                android:type="radial"
-                android:startColor="#00E8EBE1"
-                android:endColor="#63DEE2D6" />
-        </shape>
-    </item>
-
 </layer-list>
-
-

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,9 +89,25 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        findViewById<Button>(R.id.privacyEntry).setOnClickListener {
-            startActivity(Intent(this, PrivacyActivity::class.java))
+        findViewById<android.view.View>(R.id.navProfile).setOnClickListener {
+            startActivity(Intent(this, ProfileActivity::class.java))
         }
+        markNavSelected()
+    }
+
+    /** 底部两页，首页这侧深雾绿，另一侧退到灰 */
+    private fun markNavSelected() {
+        tintNav(R.id.navHomeIcon, R.id.navHomeText, true)
+        tintNav(R.id.navProfileIcon, R.id.navProfileText, false)
+    }
+
+    private fun tintNav(iconId: Int, textId: Int, selected: Boolean) {
+        val color = ContextCompat.getColor(
+            this,
+            if (selected) R.color.brand_deep else R.color.text_muted
+        )
+        findViewById<ImageView>(iconId).setColorFilter(color)
+        findViewById<TextView>(textId).setTextColor(color)
     }
 
     override fun onResume() {

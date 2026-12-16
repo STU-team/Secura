@@ -77,5 +77,11 @@
     <string name="privacy_close_body">系统设置里进入无障碍，关闭 Secura 即可停止读取；语音唤醒关掉后麦克风与前摄都不会再启动。</string>
     <string name="privacy_back">返回</string>
     <string name="privacy_entry">隐私说明</string>
+    <string name="nav_home">首页</string>
+    <string name="nav_profile">我的</string>
+    <string name="profile_title">我的</string>
+    <string name="profile_permission">应用设置</string>
+    <string name="profile_version">版本</string>
 </resources>
+
 
