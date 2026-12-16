@@ -11,7 +11,7 @@ import com.stuteam.secura.R
 import com.stuteam.secura.capture.PageSnapshotCollector
 import com.stuteam.secura.capture.RecognitionRequester
 import com.stuteam.secura.capture.RecognitionResultJson
-import com.stuteam.secura.floating.FloatingEntryManager
+import com.stuteam.secura.edge.EdgeSwipeStripManager
 import com.stuteam.secura.guard.GuardController
 import com.stuteam.secura.guide.FallbackOverlayManager
 import com.stuteam.secura.guide.GuideOverlayManager
@@ -19,10 +19,10 @@ import com.stuteam.secura.guide.RiskOverlayManager
 import com.stuteam.secura.screen.ScreenEnvironment
 import com.stuteam.secura.screen.ScreenEnvironmentReader
 
-/** 无障碍服务：承载悬浮按钮、按键唤起，并把页面快照交给识别层 */
+/** 无障碍服务：承载边缘感应条、按键与语音唤起，并把页面快照交给识别层 */
 class SecuraAccessibilityService : AccessibilityService() {
 
-    private var floating: FloatingEntryManager? = null
+    private var edge: EdgeSwipeStripManager? = null
     private var overlay: GuideOverlayManager? = null
     private var risk: RiskOverlayManager? = null
     private var fallback: FallbackOverlayManager? = null
@@ -37,7 +37,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         screen = ScreenEnvironmentReader.read(this)
-        floating = FloatingEntryManager(this).also { it.show() }
+        edge = EdgeSwipeStripManager(this).also { it.show() }
         overlay = GuideOverlayManager(this, screen)
         risk = RiskOverlayManager(this)
         fallback = FallbackOverlayManager(this)
@@ -71,7 +71,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         super.onConfigurationChanged(newConfig)
         val current = ScreenEnvironmentReader.read(this)
         screen = current
-        floating?.onScreenChanged()
+        edge?.onScreenChanged()
         overlay?.updateScreen(current)
         Log.d(TAG, "screen-changed " + current.toJson())
     }
@@ -93,11 +93,11 @@ class SecuraAccessibilityService : AccessibilityService() {
     val latestScreen: ScreenEnvironment?
         get() = screen
 
-    val isFloatingVisible: Boolean
-        get() = floating?.isShown == true
+    val isEdgeStripVisible: Boolean
+        get() = edge?.isShown == true
 
-    fun setFloatingVisible(visible: Boolean) {
-        val manager = floating ?: return
+    fun setEdgeStripVisible(visible: Boolean) {
+        val manager = edge ?: return
         if (visible) manager.show() else manager.hide()
     }
 
@@ -122,8 +122,8 @@ class SecuraAccessibilityService : AccessibilityService() {
         risk = null
         overlay?.release()
         overlay = null
-        floating?.hide()
-        floating = null
+        edge?.hide()
+        edge = null
         volumeKey = null
         recognizer = null
         instance = null

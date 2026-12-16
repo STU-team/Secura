@@ -23,16 +23,21 @@
     <string name="privacy_note">不读取密码、验证码、银行卡与聊天内容，屏幕信息只在本机处理，退出后不保留</string>
     <string name="accessibility_service_desc">识别当前页面上的文字与按钮位置，用于给出操作引导。不读取密码与验证码。</string>
 
-    <string name="floating_title">全局求助按钮</string>
-    <string name="floating_status_on">按钮已显示，任意界面都能看到，可拖动到顺手的位置</string>
-    <string name="floating_status_off">按钮未显示，开启无障碍辅助后会自动出现</string>
-    <string name="floating_need_accessibility">先开启无障碍辅助，按钮才会显示</string>
-    <string name="floating_action_show">显示悬浮按钮</string>
-    <string name="floating_action_hide">隐藏悬浮按钮</string>
-    <string name="floating_entry_label">引</string>
-    <string name="floating_hint_tip">也可以长按音量减键半秒唤起</string>
-    <string name="floating_enter_hint">已进入引导，正在识别当前页面</string>
-    <string name="floating_exit_hint">已退出引导</string>
+    <string name="wake_title">唤起方式</string>
+    <string name="wake_volume_title">长按音量减键半秒</string>
+    <string name="wake_volume_desc">任何界面按一下就能唤起，音量本身不会被改</string>
+    <string name="wake_edge_title">屏幕右侧边缘点一下或往左划</string>
+    <string name="wake_edge_desc">感应条很细，不挡文字也不挡按钮；手势导航的机型上滑动会被系统返回占用，点一下就行</string>
+    <string name="wake_voice_title">喊一声 安引</string>
+    <string name="wake_voice_desc">语音唤醒还没接入，目前先用上面两种方式</string>
+    <string name="wake_voice_status">未接入</string>
+    <string name="wake_status_on">感应条已生效</string>
+    <string name="wake_status_off">感应条未生效，开启无障碍辅助后自动出现</string>
+    <string name="wake_need_accessibility">先开启无障碍辅助，这两个入口才会生效</string>
+    <string name="wake_edge_action_show">显示边缘感应条</string>
+    <string name="wake_edge_action_hide">隐藏边缘感应条</string>
+    <string name="wake_enter_hint">已进入引导，正在识别当前页面</string>
+    <string name="wake_exit_hint">已退出引导</string>
 
     <string name="guide_demo_hint">识别模块接入后，这里会圈出要点的按钮</string>
 
@@ -59,7 +64,7 @@
     <string name="privacy_local_title">怎么处理</string>
     <string name="privacy_local_body">屏幕信息只在手机内存里处理，不上传服务器，不写入文件，退出引导后不保留。</string>
     <string name="privacy_close_title">怎么关掉</string>
-    <string name="privacy_close_body">系统设置里进入无障碍，关闭 Secura 即可停止读取；也可以在本应用里隐藏悬浮按钮。</string>
+    <string name="privacy_close_body">系统设置里进入无障碍，关闭 Secura 即可停止读取；也可以在本应用里隐藏边缘感应条。</string>
     <string name="privacy_back">返回</string>
     <string name="privacy_entry">隐私说明</string>
 </resources>

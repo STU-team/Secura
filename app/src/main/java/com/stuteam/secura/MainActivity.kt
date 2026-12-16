@@ -22,8 +22,8 @@ class MainActivity : AppCompatActivity() {
     private data class Row(val type: PermissionType, val container: View)
 
     private lateinit var rows: List<Row>
-    private lateinit var floatingStatus: TextView
-    private lateinit var floatingToggle: Button
+    private lateinit var edgeStatus: TextView
+    private lateinit var edgeToggle: Button
     private lateinit var riskPreview: Button
     private lateinit var fallbackPreview: Button
 
@@ -45,9 +45,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        floatingStatus = findViewById(R.id.floatingStatus)
-        floatingToggle = findViewById(R.id.floatingToggle)
-        floatingToggle.setOnClickListener { toggleFloating() }
+        edgeStatus = findViewById(R.id.edgeStatus)
+        edgeToggle = findViewById(R.id.edgeToggle)
+        edgeToggle.setOnClickListener { toggleEdgeStrip() }
         riskPreview = findViewById(R.id.riskPreview)
         riskPreview.setOnClickListener {
             SecuraAccessibilityService.instance?.previewRisk()
@@ -67,21 +67,21 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // 从系统设置返回后重新检测，不停留在旧状态
         refreshStatus()
-        refreshFloating()
+        refreshWake()
         // 无障碍服务可能比界面晚连上，界面在前台时轻度轮询刷新
-        handler.postDelayed(floatingTick, 600)
+        handler.postDelayed(wakeTick, 600)
     }
 
     override fun onPause() {
         super.onPause()
-        handler.removeCallbacks(floatingTick)
+        handler.removeCallbacks(wakeTick)
     }
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val floatingTick = object : Runnable {
+    private val wakeTick = object : Runnable {
         override fun run() {
             refreshStatus()
-            refreshFloating()
+            refreshWake()
             handler.postDelayed(this, 600)
         }
     }
@@ -104,39 +104,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshFloating() {
+    private fun refreshWake() {
         val service = SecuraAccessibilityService.instance
-        val shown = service?.isFloatingVisible == true
+        val shown = service?.isEdgeStripVisible == true
 
-        floatingStatus.setText(
+        edgeStatus.setText(
             when {
-                service == null -> R.string.floating_need_accessibility
-                shown -> R.string.floating_status_on
-                else -> R.string.floating_status_off
+                service == null -> R.string.wake_need_accessibility
+                shown -> R.string.wake_status_on
+                else -> R.string.wake_status_off
             }
         )
-        floatingStatus.setTextColor(
+        edgeStatus.setTextColor(
             ContextCompat.getColor(
                 this,
                 if (shown) R.color.status_ok else R.color.status_pending
             )
         )
-        floatingToggle.isEnabled = service != null
-        floatingToggle.setText(
-            if (shown) R.string.floating_action_hide else R.string.floating_action_show
+        edgeToggle.isEnabled = service != null
+        edgeToggle.setText(
+            if (shown) R.string.wake_edge_action_hide else R.string.wake_edge_action_show
         )
         riskPreview.isEnabled = service != null
         fallbackPreview.isEnabled = service != null
     }
 
-    private fun toggleFloating() {
+    private fun toggleEdgeStrip() {
         val service = SecuraAccessibilityService.instance
         if (service == null) {
-            Toast.makeText(this, R.string.floating_need_accessibility, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.wake_need_accessibility, Toast.LENGTH_SHORT).show()
             return
         }
-        service.setFloatingVisible(!service.isFloatingVisible)
-        refreshFloating()
+        service.setEdgeStripVisible(!service.isEdgeStripVisible)
+        refreshWake()
     }
 
     private fun openSetting(type: PermissionType) {
