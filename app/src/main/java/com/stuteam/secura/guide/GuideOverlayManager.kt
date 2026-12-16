@@ -138,7 +138,9 @@ class GuideOverlayManager(
             PixelFormat.TRANSLUCENT
         )
         lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        lp.y = (72 * context.resources.displayMetrics.density).toInt()
+        // 按导航栏高度让位，手势导航和三个按键都不会压住
+        val bottomInset = (screen?.navBarHeightPx ?: 0) + (24 * context.resources.displayMetrics.density).toInt()
+        lp.y = bottomInset
 
         try {
             windowManager.addView(button, lp)

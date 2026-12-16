@@ -182,7 +182,8 @@ class SecuraAccessibilityService : AccessibilityService() {
         overlay = null
         volumeKey = null
         recognizer = null
-        instance = null
+        // 系统重绑时新实例可能先连上、旧实例后销毁，别把新实例的引用清掉
+        if (instance === this) instance = null
     }
 
     companion object {
