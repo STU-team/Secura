@@ -29,16 +29,21 @@ class GuideOverlayView(context: Context) : View(context) {
     }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3f * density
-        color = Color.parseColor("#FFB300")
+        strokeWidth = 3.5f * density
+        color = Color.parseColor("#E8912C")
     }
     private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val bubbleStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = Color.parseColor("#F0DDBF")
+    }
     private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1A1A1A")
+        color = Color.parseColor("#20201D")
         textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP,
-            22f,
+            23f,
             resources.displayMetrics
         )
     }
@@ -54,8 +59,8 @@ class GuideOverlayView(context: Context) : View(context) {
     private var safeTop = 0
     private var safeBottom = 0
 
-    private val padding = 18f * density
-    private val holeRadius = 12f * density
+    private val padding = 20f * density
+    private val holeRadius = 16f * density
 
     fun setStep(target: Rect?, hint: String) {
         hintText = hint
@@ -141,7 +146,8 @@ class GuideOverlayView(context: Context) : View(context) {
         val left = ((width - bubbleWidth) / 2f)
             .coerceIn(sideMargin, (width - bubbleWidth - sideMargin).coerceAtLeast(sideMargin))
         val bubble = RectF(left, top, left + bubbleWidth, top + bubbleHeight)
-        canvas.drawRoundRect(bubble, 16f * density, 16f * density, bubblePaint)
+        canvas.drawRoundRect(bubble, 22f * density, 22f * density, bubblePaint)
+        canvas.drawRoundRect(bubble, 22f * density, 22f * density, bubbleStrokePaint)
 
         canvas.save()
         canvas.translate(left + padding, top + padding * 0.8f)

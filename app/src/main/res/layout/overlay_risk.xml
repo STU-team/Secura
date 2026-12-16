@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#B3000000">
+    android:background="#C21A1A18">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -14,10 +14,21 @@
         android:padding="24dp">
 
         <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/badge_pending"
+            android:text="@string/risk_badge"
+            android:textColor="@color/status_pending"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:lineSpacingExtra="4dp"
             android:text="@string/risk_title"
-            android:textColor="@color/status_pending"
+            android:textColor="@color/text_primary"
             android:textSize="24sp"
             android:textStyle="bold" />
 
@@ -27,27 +38,30 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:lineSpacingExtra="6dp"
-            android:textColor="@color/text_primary"
-            android:textSize="19sp" />
+            android:textColor="@color/text_secondary"
+            android:textSize="18sp" />
 
         <Button
             android:id="@+id/riskHelp"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="24dp"
-            android:backgroundTint="@color/floating_idle"
+            android:layout_height="58dp"
+            android:layout_marginTop="22dp"
+            android:background="@drawable/btn_primary"
+            android:stateListAnimator="@null"
             android:text="@string/risk_action_help"
-            android:textColor="#FFFFFF"
-            android:textSize="19sp" />
+            android:textColor="@color/btn_primary_text"
+            android:textSize="19sp"
+            android:textStyle="bold" />
 
         <Button
             android:id="@+id/riskExit"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="12dp"
-            android:backgroundTint="#E0E0E0"
+            android:layout_height="58dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/btn_secondary"
+            android:stateListAnimator="@null"
             android:text="@string/risk_action_exit"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/btn_secondary_text"
             android:textSize="19sp" />
 
     </LinearLayout>

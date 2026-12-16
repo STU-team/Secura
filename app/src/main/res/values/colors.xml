@@ -1,10 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 状态 -->
     <color name="status_ok">#2E7D32</color>
-    <color name="status_pending">#C62828</color>
-    <color name="text_primary">#1A1A1A</color>
-    <color name="text_secondary">#5F5F5F</color>
-    <color name="screen_bg">#FFFDF7</color>
-    <color name="floating_idle">#1F6FEB</color>
+    <color name="status_pending">#C0392B</color>
+
+    <!-- 文字 -->
+    <color name="text_primary">#20201D</color>
+    <color name="text_secondary">#6B635B</color>
+    <color name="text_muted">#9A9086</color>
+    <color name="text_on_brand">#FFFFFF</color>
+    <color name="text_on_brand_dim">#D8D2CA</color>
+
+    <!-- 底色与卡片 -->
+    <color name="screen_bg">#FFFBF4</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_warm">#FFF4E4</color>
+    <color name="hairline">#F1E5D6</color>
+
+    <!-- 品牌 -->
+    <color name="brand">#2F6B5B</color>
+    <color name="brand_deep">#255547</color>
+    <color name="brand_soft">#E8F2EE</color>
+    <color name="accent">#DE8A2B</color>
+    <color name="accent_soft">#FCEFD9</color>
+
+    <!-- 状态底色 -->
+    <color name="ok_soft">#E7F3E9</color>
+    <color name="pending_soft">#FBE9E7</color>
+
+    <!-- 旧引用保留，界面已统一改用 brand -->
+    <color name="floating_idle">#2F6B5B</color>
     <color name="floating_guard">#2E7D32</color>
 </resources>

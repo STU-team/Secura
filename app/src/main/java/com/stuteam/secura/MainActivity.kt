@@ -119,8 +119,13 @@ class MainActivity : AppCompatActivity() {
                     if (granted) R.color.status_ok else R.color.status_pending
                 )
             )
+            status.setBackgroundResource(
+                if (granted) R.drawable.badge_ok else R.drawable.badge_pending
+            )
             button.isEnabled = !granted
             button.setText(if (granted) R.string.action_granted else R.string.action_grant)
+            // 已开启就不再占一块灰色按钮，靠右侧徽标表达状态
+            button.visibility = if (granted) View.GONE else View.VISIBLE
         }
     }
 
@@ -131,16 +136,19 @@ class MainActivity : AppCompatActivity() {
             listening -> {
                 voiceStatus.setText(R.string.wake_voice_listening)
                 voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+                voiceStatus.setBackgroundResource(R.drawable.badge_ok)
             }
 
             service == null -> {
                 voiceStatus.setText(R.string.wake_need_accessibility)
                 voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_pending))
+                voiceStatus.setBackgroundResource(R.drawable.badge_pending)
             }
 
             else -> {
                 voiceStatus.setText(R.string.wake_voice_off)
-                voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_pending))
+                voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+                voiceStatus.setBackgroundResource(R.drawable.badge_neutral)
             }
         }
         voiceToggle.setText(
