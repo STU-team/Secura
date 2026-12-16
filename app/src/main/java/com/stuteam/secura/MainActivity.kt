@@ -2,6 +2,7 @@ package com.stuteam.secura
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,12 +11,15 @@ import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.stuteam.secura.access.SecuraAccessibilityService
+import com.stuteam.secura.guard.GuardController
 import com.stuteam.secura.permission.PermissionChecker
 import com.stuteam.secura.permission.PermissionType
+import com.stuteam.secura.voice.VoiceWakeService
 
 class MainActivity : AppCompatActivity() {
 
@@ -23,8 +27,16 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var rows: List<Row>
     private lateinit var voiceStatus: TextView
+    private lateinit var voiceToggle: Button
     private lateinit var riskPreview: Button
     private lateinit var fallbackPreview: Button
+
+    // 语音唤醒要的两项运行时权限，允许之后自动接着开服务
+    private val wakePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result.values.all { it }) startWake() else showWakePermissionHint()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +57,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         voiceStatus = findViewById(R.id.voiceStatus)
+        voiceToggle = findViewById(R.id.voiceToggle)
+        voiceToggle.setOnClickListener { toggleWake() }
+
         riskPreview = findViewById(R.id.riskPreview)
         riskPreview.setOnClickListener {
             SecuraAccessibilityService.instance?.previewRisk()
@@ -53,6 +68,14 @@ class MainActivity : AppCompatActivity() {
         fallbackPreview = findViewById(R.id.fallbackPreview)
         fallbackPreview.setOnClickListener {
             SecuraAccessibilityService.instance?.previewFallback()
+        }
+
+        // 调试包提供一个不依赖前摄的入口，方便在模拟器上验证唤起后的界面
+        findViewById<Button>(R.id.debugHit).apply {
+            visibility = if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
+            setOnClickListener {
+                GuardController.enter(GuardController.Trigger.VOICE_WAKE)
+            }
         }
 
         findViewById<Button>(R.id.privacyEntry).setOnClickListener {
@@ -103,11 +126,58 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshWake() {
         val service = SecuraAccessibilityService.instance
-        voiceStatus.setText(
-            if (service == null) R.string.wake_need_accessibility else R.string.wake_voice_status
+        val listening = VoiceWakeService.listening
+        when {
+            listening -> {
+                voiceStatus.setText(R.string.wake_voice_listening)
+                voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+            }
+
+            service == null -> {
+                voiceStatus.setText(R.string.wake_need_accessibility)
+                voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_pending))
+            }
+
+            else -> {
+                voiceStatus.setText(R.string.wake_voice_off)
+                voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_pending))
+            }
+        }
+        voiceToggle.setText(
+            if (listening) R.string.wake_voice_stop else R.string.wake_voice_start
         )
         riskPreview.isEnabled = service != null
         fallbackPreview.isEnabled = service != null
+    }
+
+    private fun toggleWake() {
+        if (VoiceWakeService.listening) {
+            VoiceWakeService.stop(this)
+            handler.postDelayed({ refreshWake() }, 300)
+            return
+        }
+        val missing = WAKE_PERMISSIONS.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) startWake() else wakePermissionLauncher.launch(missing.toTypedArray())
+    }
+
+    private fun startWake() {
+        runCatching { VoiceWakeService.start(this) }
+            .onFailure {
+                Toast.makeText(this, R.string.wake_voice_failed, Toast.LENGTH_LONG).show()
+            }
+        handler.postDelayed({ refreshWake() }, 400)
+    }
+
+    // 权限被拒时直接说清缺哪一项，不让用户去猜
+    private fun showWakePermissionHint() {
+        val micGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        val hint = if (micGranted) R.string.wake_voice_need_camera else R.string.wake_voice_need_mic
+        Toast.makeText(this, hint, Toast.LENGTH_LONG).show()
     }
 
     private fun openSetting(type: PermissionType) {
@@ -165,5 +235,9 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val REQ_NOTIFICATION = 1001
+        val WAKE_PERMISSIONS = arrayOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA
+        )
     }
 }

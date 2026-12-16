@@ -33,6 +33,20 @@ Secura/
 sdk.dir=D\:\\Android\\android-sdk
 ```
 
+语音唤醒要用的运行时与模型不进仓库，先跑一次下载脚本（约 70MB，校验 SHA256）：
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\download-models.ps1
+```
+
+国内直连 GitHub 慢时走镜像：
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\download-models.ps1 -Proxy https://gh-proxy.com/
+```
+
+脚本会把 `sherpa-onnx.aar` 放进 `app/libs/`，把关键词模型放进 `app/src/main/assets/kws/`，两者都已被 `.gitignore` 排除。
+
 然后执行：
 
 ```
@@ -43,6 +57,18 @@ gradlew.bat :app:assembleDebug
 - `build-tools` 固定 35.0.0，`compileSdk` 34
 - `local.properties` 已被忽略，不要提交
 - 项目路径含中文，已在 `gradle.properties` 打开 `android.overridePathCheck` 放行
+- 只打 `arm64-v8a` 与 `x86_64` 两个架构（真机与模拟器），否则语音模型会让包体翻倍
+- 若 Gradle 报代理连接失败（本机 `gradle.properties` 里配了 127.0.0.1:7890 但代理未开），加 `-Dhttp.nonProxyHosts=* -Dhttps.nonProxyHosts=*` 绕过
+
+## 第三方组件
+
+| 组件 | 版本 | 许可证 | 用途 |
+| --- | --- | --- | --- |
+| sherpa-onnx | 1.12.18 | Apache-2.0 | 离线关键词检测，听是否喊 安引 |
+| sherpa-onnx-kws-zipformer-zh-en-3M | 2025-12-20 | Apache-2.0 | 上面的关键词模型 |
+| ML Kit face-detection | 16.1.7 | Google SDK 条款 | 前摄复核时判断有没有人脸 |
+
+模型与运行时通过 `scripts/download-models.*` 按固定版本与 SHA256 拉取，不随仓库分发。
 
 ## 分支
 
