@@ -1,34 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 状态 -->
-    <color name="status_ok">#2E7D32</color>
-    <color name="status_pending">#C0392B</color>
+    <!-- 莫兰迪雾绿单色系：同一色相取不同明度，避免杂色 -->
+    <color name="brand">#6F857A</color>
+    <color name="brand_deep">#566A5F</color>
+    <color name="brand_soft">#E5ECE6</color>
+
+    <!-- 唯一的强调色，低饱和陶土，只用于高亮边框与风险提示 -->
+    <color name="accent">#A98A72</color>
+    <color name="accent_soft">#F1E7DE</color>
 
     <!-- 文字 -->
-    <color name="text_primary">#20201D</color>
-    <color name="text_secondary">#6B635B</color>
-    <color name="text_muted">#9A9086</color>
-    <color name="text_on_brand">#FFFFFF</color>
-    <color name="text_on_brand_dim">#D8D2CA</color>
+    <color name="text_primary">#2B322E</color>
+    <color name="text_secondary">#6A726C</color>
+    <color name="text_muted">#9AA29C</color>
+    <color name="text_on_brand">#F8F9F5</color>
+    <color name="text_on_brand_dim">#C9D2CB</color>
+
+    <!-- 状态 -->
+    <color name="status_ok">#5E7B6C</color>
+    <color name="status_pending">#A2736A</color>
+    <color name="ok_soft">#E3EDE5</color>
+    <color name="pending_soft">#F1E5E0</color>
 
     <!-- 底色与卡片 -->
-    <color name="screen_bg">#FFFBF4</color>
+    <color name="screen_bg">#F1F2EC</color>
     <color name="surface">#FFFFFF</color>
-    <color name="surface_warm">#FFF4E4</color>
-    <color name="hairline">#F1E5D6</color>
+    <color name="surface_warm">#E9EEE7</color>
+    <color name="hairline">#DBDFD6</color>
 
-    <!-- 品牌 -->
-    <color name="brand">#2F6B5B</color>
-    <color name="brand_deep">#255547</color>
-    <color name="brand_soft">#E8F2EE</color>
-    <color name="accent">#DE8A2B</color>
-    <color name="accent_soft">#FCEFD9</color>
+    <!-- 水彩晕染底色 -->
+    <color name="wash_green">#8FC9D8CD</color>
+    <color name="wash_sand">#73E8E3D6</color>
+    <color name="wash_deep">#5CCFDBD2</color>
 
-    <!-- 状态底色 -->
-    <color name="ok_soft">#E7F3E9</color>
-    <color name="pending_soft">#FBE9E7</color>
+    <!-- 液态玻璃 -->
+    <color name="glass_fill">#E2FFFFFF</color>
+    <color name="glass_fill_strong">#F2FFFFFF</color>
+    <color name="glass_tint">#D2E9EEE7</color>
+    <color name="glass_edge">#B3FFFFFF</color>
+    <color name="glass_inner">#0F2B322E</color>
+    <color name="glass_sheen">#7AFFFFFF</color>
 
     <!-- 旧引用保留，界面已统一改用 brand -->
-    <color name="floating_idle">#2F6B5B</color>
-    <color name="floating_guard">#2E7D32</color>
+    <color name="floating_idle">#6F857A</color>
+    <color name="floating_guard">#5E7B6C</color>
 </resources>
+

@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/screen_bg"
+    android:background="@drawable/bg_screen_wash"
     android:fillViewport="true"
     android:scrollbars="none">
 
@@ -30,7 +30,7 @@
             android:layout_marginTop="2dp"
             android:letterSpacing="0.08"
             android:text="@string/app_subtitle"
-            android:textColor="@color/brand"
+            android:textColor="@color/brand_deep"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -80,6 +80,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:background="@drawable/bg_card_warm"
+            android:elevation="8dp"
             android:orientation="vertical"
             android:padding="20dp">
 
@@ -95,7 +96,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
                 android:layout_marginTop="16dp"
-                android:background="#EBDCC5" />
+                android:background="@color/hairline" />
 
             <TextView
                 android:layout_width="match_parent"

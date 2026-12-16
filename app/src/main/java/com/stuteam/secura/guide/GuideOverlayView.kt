@@ -17,30 +17,31 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.View
 import com.stuteam.secura.screen.CoordinateMapper
+import kotlin.math.ceil
 
 /** 引导层：半透明遮罩挖出高亮洞，配一条老人看得清的大字提示 */
 class GuideOverlayView(context: Context) : View(context) {
 
     private val density = resources.displayMetrics.density
 
-    private val maskPaint = Paint().apply { color = Color.parseColor("#99000000") }
+    private val maskPaint = Paint().apply { color = Color.parseColor("#B31C221E") }
     private val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
     }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3.5f * density
-        color = Color.parseColor("#E8912C")
+        strokeWidth = 3f * density
+        color = Color.parseColor("#A98A72")
     }
-    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F5FFFFFF") }
     private val bubbleStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1f * density
-        color = Color.parseColor("#F0DDBF")
+        strokeWidth = 1.2f * density
+        color = Color.parseColor("#C9DBDFD6")
     }
-    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2FFFFFF") }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#20201D")
+        color = Color.parseColor("#2B322E")
         textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP,
             23f,
@@ -64,7 +65,7 @@ class GuideOverlayView(context: Context) : View(context) {
         )
     }
     private val statusBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F22F6B5B")
+        color = Color.parseColor("#E66F857A")
     }
     private var statusHeight = 0f
 
@@ -165,8 +166,11 @@ class GuideOverlayView(context: Context) : View(context) {
 
         val sideMargin = 24f * density
         val maxTextWidth = (width - 2 * sideMargin - 2 * padding).toInt().coerceAtLeast(1)
+        // 短句按实际字宽收窄，避免气泡被拉成一整条
+        val textWidth = ceil(textPaint.measureText(hintText).toDouble()).toInt()
+            .coerceIn(1, maxTextWidth)
         val layout = StaticLayout.Builder
-            .obtain(hintText, 0, hintText.length, textPaint, maxTextWidth)
+            .obtain(hintText, 0, hintText.length, textPaint, textWidth)
             .setMaxLines(2)
             .setEllipsize(TextUtils.TruncateAt.END)
             .setLineSpacing(4f * density, 1f)

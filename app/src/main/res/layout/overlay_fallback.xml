@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#C21A1A18">
+    android:background="#B31C221E">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -56,3 +56,4 @@
 
     </LinearLayout>
 </FrameLayout>
+

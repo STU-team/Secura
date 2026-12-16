@@ -1,21 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 主按钮：墨绿斜向渐变，顶部压一道高光，像一块磨砂玻璃边缘的反光 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
+
     <item android:state_enabled="false">
-        <shape android:shape="rectangle">
-            <solid android:color="#EDE7DF" />
-            <corners android:radius="16dp" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="#E4E7E0" />
+                    <corners android:radius="26dp" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
+
     <item android:state_pressed="true">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/brand_deep" />
-            <corners android:radius="16dp" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/brand_deep" />
+                    <corners android:radius="26dp" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
+
     <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@color/brand" />
-            <corners android:radius="16dp" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="315"
+                        android:endColor="#46584E"
+                        android:startColor="#7A8E82" />
+                    <corners android:radius="26dp" />
+                    <stroke
+                        android:width="1dp"
+                        android:color="#33FFFFFF" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:centerColor="#00FFFFFF"
+                        android:endColor="#00FFFFFF"
+                        android:startColor="#38FFFFFF" />
+                    <corners android:radius="26dp" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
+
 </selector>
