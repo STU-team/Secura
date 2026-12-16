@@ -68,6 +68,22 @@ class MainActivity : AppCompatActivity() {
         // 从系统设置返回后重新检测，不停留在旧状态
         refreshStatus()
         refreshFloating()
+        // 无障碍服务可能比界面晚连上，界面在前台时轻度轮询刷新
+        handler.postDelayed(floatingTick, 600)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(floatingTick)
+    }
+
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val floatingTick = object : Runnable {
+        override fun run() {
+            refreshStatus()
+            refreshFloating()
+            handler.postDelayed(this, 600)
+        }
     }
 
     private fun refreshStatus() {
