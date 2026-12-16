@@ -29,8 +29,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rows: List<Row>
     private lateinit var voiceStatus: TextView
     private lateinit var voiceToggle: Button
-    private lateinit var riskPreview: Button
-    private lateinit var fallbackPreview: Button
 
     // 语音唤醒要的两项运行时权限，允许之后自动接着开服务
     private val wakePermissionLauncher = registerForActivityResult(
@@ -59,35 +57,6 @@ class MainActivity : AppCompatActivity() {
         voiceStatus = findViewById(R.id.voiceStatus)
         voiceToggle = findViewById(R.id.voiceToggle)
         voiceToggle.setOnClickListener { toggleWake() }
-
-        riskPreview = findViewById(R.id.riskPreview)
-        riskPreview.setOnClickListener {
-            SecuraAccessibilityService.instance?.previewRisk()
-        }
-
-        fallbackPreview = findViewById(R.id.fallbackPreview)
-        fallbackPreview.setOnClickListener {
-            SecuraAccessibilityService.instance?.previewFallback()
-        }
-
-        // 调试包提供一个不依赖前摄的入口，方便在模拟器上验证唤起后的界面
-        findViewById<Button>(R.id.debugHit).apply {
-            visibility = if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
-            setOnClickListener {
-                GuardController.enter(GuardController.Trigger.VOICE_WAKE)
-            }
-        }
-
-        // 自检入口只在调试包露出，点标题才展开，正式界面保持安静
-        val debugLink = findViewById<TextView>(R.id.debugLink)
-        val debugPanel = findViewById<android.view.View>(R.id.debugPanel)
-        if (BuildConfig.DEBUG) {
-            debugLink.visibility = View.VISIBLE
-            debugLink.setOnClickListener {
-                debugPanel.visibility =
-                    if (debugPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            }
-        }
 
         findViewById<android.view.View>(R.id.navProfile).setOnClickListener {
             startActivity(Intent(this, ProfileActivity::class.java))
@@ -181,8 +150,6 @@ class MainActivity : AppCompatActivity() {
         voiceToggle.setText(
             if (listening) R.string.wake_voice_stop else R.string.wake_voice_start
         )
-        riskPreview.isEnabled = service != null
-        fallbackPreview.isEnabled = service != null
     }
 
     private fun toggleWake() {

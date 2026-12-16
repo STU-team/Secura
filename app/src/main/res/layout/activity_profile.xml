@@ -131,6 +131,68 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <!-- 开发自检：只在调试包露出，点一下才展开 -->
+            <TextView
+                android:id="@+id/debugLink"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:gravity="end"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="@string/section_debug"
+                android:textColor="@color/text_muted"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/debugPanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/debugHit"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:background="@drawable/btn_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="@string/wake_debug_hit"
+                    android:textColor="@color/btn_secondary_text"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/riskPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/btn_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="@string/risk_preview"
+                    android:textColor="@color/btn_secondary_text"
+                    android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/fallbackPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/btn_secondary"
+                    android:stateListAnimator="@null"
+                    android:text="@string/fallback_preview"
+                    android:textColor="@color/btn_secondary_text"
+                    android:textSize="15sp" />
+
+            </LinearLayout>
+
         </LinearLayout>
     </ScrollView>
 
