@@ -25,6 +25,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var floatingStatus: TextView
     private lateinit var floatingToggle: Button
     private lateinit var riskPreview: Button
+    private lateinit var fallbackPreview: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +51,15 @@ class MainActivity : AppCompatActivity() {
         riskPreview = findViewById(R.id.riskPreview)
         riskPreview.setOnClickListener {
             SecuraAccessibilityService.instance?.previewRisk()
+        }
+
+        fallbackPreview = findViewById(R.id.fallbackPreview)
+        fallbackPreview.setOnClickListener {
+            SecuraAccessibilityService.instance?.previewFallback()
+        }
+
+        findViewById<Button>(R.id.privacyEntry).setOnClickListener {
+            startActivity(Intent(this, PrivacyActivity::class.java))
         }
     }
 
@@ -100,6 +110,7 @@ class MainActivity : AppCompatActivity() {
             if (shown) R.string.floating_action_hide else R.string.floating_action_show
         )
         riskPreview.isEnabled = service != null
+        fallbackPreview.isEnabled = service != null
     }
 
     private fun toggleFloating() {

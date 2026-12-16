@@ -87,6 +87,20 @@
             android:layout_marginTop="12dp"
             android:text="@string/risk_preview" />
 
+        <Button
+            android:id="@+id/fallbackPreview"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:text="@string/fallback_preview" />
+
+        <Button
+            android:id="@+id/privacyEntry"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:text="@string/privacy_entry" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

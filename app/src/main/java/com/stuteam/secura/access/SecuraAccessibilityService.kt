@@ -13,6 +13,7 @@ import com.stuteam.secura.capture.RecognitionRequester
 import com.stuteam.secura.capture.RecognitionResultJson
 import com.stuteam.secura.floating.FloatingEntryManager
 import com.stuteam.secura.guard.GuardController
+import com.stuteam.secura.guide.FallbackOverlayManager
 import com.stuteam.secura.guide.GuideOverlayManager
 import com.stuteam.secura.guide.RiskOverlayManager
 import com.stuteam.secura.screen.ScreenEnvironment
@@ -24,6 +25,7 @@ class SecuraAccessibilityService : AccessibilityService() {
     private var floating: FloatingEntryManager? = null
     private var overlay: GuideOverlayManager? = null
     private var risk: RiskOverlayManager? = null
+    private var fallback: FallbackOverlayManager? = null
     private var volumeKey: VolumeKeyTrigger? = null
     private var recognizer: RecognitionRequester? = null
 
@@ -38,6 +40,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         floating = FloatingEntryManager(this).also { it.show() }
         overlay = GuideOverlayManager(this, screen)
         risk = RiskOverlayManager(this)
+        fallback = FallbackOverlayManager(this)
         volumeKey = VolumeKeyTrigger(this)
         Log.d(TAG, "screen " + screen?.toJson())
     }
@@ -107,7 +110,14 @@ class SecuraAccessibilityService : AccessibilityService() {
         GuardController.block(getString(R.string.risk_preview_reason))
     }
 
+    /** 兜底态自检入口 */
+    fun previewFallback() {
+        fallback?.show()
+    }
+
     private fun release() {
+        fallback?.hide()
+        fallback = null
         risk?.release()
         risk = null
         overlay?.release()

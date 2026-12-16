@@ -43,4 +43,23 @@
     <string name="risk_help_hint">已记录求助，后续会在这里直接联系家人</string>
     <string name="risk_preview">预览风险拦截页</string>
     <string name="risk_preview_reason">这是一段演示说明：当前页面出现了付款按钮和验证码输入框，Secura 先停下来，不给任何点击引导。</string>
+
+    <string name="fallback_title">这一页我没看懂</string>
+    <string name="fallback_message">你可以自己慢慢点，也可以叫家人过来帮忙。Secura 不会替你点任何东西。</string>
+    <string name="fallback_waiting">正在看这一页，请稍等一下</string>
+    <string name="fallback_action">知道了</string>
+    <string name="fallback_preview">预览兜底提示</string>
+
+    <string name="privacy_title">隐私说明</string>
+    <string name="privacy_subtitle">这里写清楚 Secura 读了什么、不读什么，与实际行为保持一致</string>
+    <string name="privacy_read_title">会读的</string>
+    <string name="privacy_read_body">当前屏幕上的文字与按钮位置，用来判断这是哪一类页面；当前应用的包名；屏幕尺寸、状态栏与导航栏高度，用来把高亮画在正确的位置。</string>
+    <string name="privacy_not_read_title">不读的</string>
+    <string name="privacy_not_read_body">密码与验证码输入框里的内容，采集时会直接跳过；聊天记录、相册、通讯录；麦克风、摄像头、位置。应用没有申请这些权限。</string>
+    <string name="privacy_local_title">怎么处理</string>
+    <string name="privacy_local_body">屏幕信息只在手机内存里处理，不上传服务器，不写入文件，退出引导后不保留。</string>
+    <string name="privacy_close_title">怎么关掉</string>
+    <string name="privacy_close_body">系统设置里进入无障碍，关闭 Secura 即可停止读取；也可以在本应用里隐藏悬浮按钮。</string>
+    <string name="privacy_back">返回</string>
+    <string name="privacy_entry">隐私说明</string>
 </resources>

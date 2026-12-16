@@ -20,6 +20,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".PrivacyActivity"
+            android:exported="false"
+            android:label="@string/privacy_title" />
+
         <service
             android:name=".access.SecuraAccessibilityService"
             android:exported="false"
