@@ -2,38 +2,28 @@
 <resources>
     <string name="app_name">Secura</string>
     <string name="app_subtitle">安 引</string>
-    <string name="app_tagline">看不清、不会点的时候，喊一声或者按一下音量键，它来一步步告诉你怎么做。</string>
-
-    <string name="section_permission">1 · 先开启三项设置</string>
-    <string name="section_wake">2 · 选怎么唤起</string>
-    <string name="section_check">3 · 试一试</string>
-    <string name="section_check_subtitle">点一下就能看到实际效果，不用等真的遇到事</string>
-
-    <string name="permission_title">使用前需要开启三项设置</string>
-    <string name="permission_subtitle">三项都开启后才能给出引导，任何一项没开都不会工作</string>
+    <string name="section_permission">开启设置</string>
+    <string name="section_wake">唤起方式</string>
+    <string name="section_check">试一试</string>
 
     <string name="permission_overlay_name">显示在其他应用上层</string>
-    <string name="permission_overlay_desc">用于在屏幕上显示高亮与提示</string>
 
     <string name="permission_accessibility_name">无障碍辅助</string>
-    <string name="permission_accessibility_desc">用于识别当前页面，只读取界面上的文字与按钮位置</string>
 
     <string name="permission_notification_name">通知</string>
-    <string name="permission_notification_desc">用于提示引导状态</string>
 
     <string name="status_granted">已开启</string>
     <string name="status_denied">未开启</string>
     <string name="action_grant">去开启</string>
     <string name="action_granted">已完成</string>
 
-    <string name="privacy_note">不读取密码、验证码、银行卡与聊天内容，屏幕信息只在本机处理，退出后不保留</string>
+    <string name="privacy_note">不读密码、验证码和聊天内容，只在本机处理</string>
     <string name="accessibility_service_desc">识别当前页面上的文字与按钮位置，用于给出操作引导。不读取密码与验证码。</string>
 
     <string name="wake_title">唤起方式</string>
-    <string name="wake_volume_title">长按音量减键半秒</string>
-    <string name="wake_volume_desc">任何界面按一下就能唤起，音量本身不会被改</string>
+    <string name="wake_volume_title">长按音量减键</string>
     <string name="wake_voice_title">喊一声 安引</string>
-    <string name="wake_voice_desc">麦克风听关键词，前摄看嘴型，两项都对上才唤起</string>
+    <string name="wake_voice_desc">麦克风与摄像头同时确认</string>
     <string name="wake_voice_status">未开启</string>
     <string name="wake_need_accessibility">先开启无障碍辅助，按键唤起才会生效</string>
     <string name="wake_enter_hint">已进入引导，正在识别当前页面</string>
@@ -52,26 +42,26 @@
     <string name="wake_running_title">Secura 正在听</string>
     <string name="wake_running_text">喊一声 安引 就会醒，关掉服务即停止录音</string>
 
-    <string name="guide_demo_hint">识别模块接入后，这里会圈出要点的按钮</string>
+    <string name="guide_demo_hint">这里会圈出要点的按钮</string>
 
-    <string name="risk_title">先等一下，这可能是付款页面</string>
+    <string name="risk_title">这可能是付款页</string>
     <string name="risk_badge">先停下</string>
-    <string name="risk_default_reason">Secura 不会帮你点付款，也不会读你的密码和验证码。钱的事，最好叫上家人一起看。</string>
+    <string name="risk_default_reason">别急着付，叫上家人一起看。</string>
     <string name="risk_action_help">找家人帮忙</string>
     <string name="risk_action_exit">退出引导</string>
     <string name="risk_help_hint">已记录求助，后续会在这里直接联系家人</string>
-    <string name="risk_preview">预览风险拦截页</string>
-    <string name="risk_preview_reason">这是一段演示说明：当前页面出现了付款按钮和验证码输入框，Secura 先停下来，不给任何点击引导。</string>
+    <string name="risk_preview">看看风险页</string>
+    <string name="risk_preview_reason">付款与验证码页面，不给点击引导。</string>
 
     <string name="fallback_title">这一页我没看懂</string>
     <string name="fallback_badge">没认出来</string>
-    <string name="fallback_message">你可以自己慢慢点，也可以叫家人过来帮忙。Secura 不会替你点任何东西。</string>
+    <string name="fallback_message">慢慢点，或者叫家人帮忙。</string>
     <string name="fallback_waiting">正在看这一页，请稍等一下</string>
     <string name="fallback_action">知道了</string>
-    <string name="fallback_preview">预览兜底提示</string>
+    <string name="fallback_preview">看看兜底提示</string>
 
     <string name="privacy_title">隐私说明</string>
-    <string name="privacy_subtitle">这里写清楚 Secura 读了什么、不读什么，与实际行为保持一致</string>
+    <string name="privacy_subtitle">读什么，不读什么</string>
     <string name="privacy_read_title">会读的</string>
     <string name="privacy_read_body">当前屏幕上的文字与按钮位置，用来判断这是哪一类页面；当前应用的包名；屏幕尺寸、状态栏与导航栏高度，用来把高亮画在正确的位置。语音唤醒开着时，麦克风只用来听有没有喊 安引；听到之后前摄开一秒钟，只看有没有人脸、嘴部有没有动。</string>
     <string name="privacy_not_read_title">不读的</string>

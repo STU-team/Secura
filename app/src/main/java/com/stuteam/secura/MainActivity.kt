@@ -50,7 +50,6 @@ class MainActivity : AppCompatActivity() {
 
         rows.forEach { row ->
             row.container.findViewById<TextView>(R.id.permName).setText(titleOf(row.type))
-            row.container.findViewById<TextView>(R.id.permDesc).setText(descOf(row.type))
             row.container.findViewById<Button>(R.id.permButton).setOnClickListener {
                 openSetting(row.type)
             }
@@ -232,13 +231,6 @@ class MainActivity : AppCompatActivity() {
         PermissionType.OVERLAY -> R.string.permission_overlay_name
         PermissionType.ACCESSIBILITY -> R.string.permission_accessibility_name
         PermissionType.NOTIFICATION -> R.string.permission_notification_name
-    }
-
-    @StringRes
-    private fun descOf(type: PermissionType): Int = when (type) {
-        PermissionType.OVERLAY -> R.string.permission_overlay_desc
-        PermissionType.ACCESSIBILITY -> R.string.permission_accessibility_desc
-        PermissionType.NOTIFICATION -> R.string.permission_notification_desc
     }
 
     private companion object {
