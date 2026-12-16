@@ -1,14 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 雾绿玻璃卡：比普通玻璃多一层极淡的青绿，用来区分主次层级 -->
+<!-- 雾绿玻璃卡：比普通玻璃多一层极淡的青绿，作为主层级 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/glass_tint" />
+            <gradient
+                android:angle="270"
+                android:centerColor="#80E0E9E2"
+                android:endColor="#A0E0E9E2"
+                android:startColor="#96E4ECE6" />
             <corners android:radius="26dp" />
-            <stroke
-                android:width="1dp"
-                android:color="@color/glass_edge" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.80"
+                android:centerY="0.0"
+                android:gradientRadius="150dp"
+                android:type="radial"
+                android:startColor="#59FFFFFF"
+                android:endColor="#00FFFFFF" />
+            <corners android:radius="26dp" />
         </shape>
     </item>
 
@@ -16,23 +30,61 @@
         <shape android:shape="rectangle">
             <gradient
                 android:angle="315"
-                android:centerColor="#14FFFFFF"
+                android:centerColor="#10FFFFFF"
                 android:endColor="#00FFFFFF"
-                android:startColor="@color/glass_sheen" />
+                android:startColor="#4AFFFFFF" />
+            <corners android:radius="26dp" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#00FFFFFF"
+                android:endColor="#2424302A"
+                android:startColor="#33FFFFFF" />
             <corners android:radius="26dp" />
         </shape>
     </item>
 
     <item
-        android:bottom="1dp"
-        android:left="1dp"
-        android:right="1dp"
+        android:height="2dp"
+        android:left="22dp"
+        android:right="22dp"
         android:top="1dp">
         <shape android:shape="rectangle">
-            <corners android:radius="25dp" />
+            <corners android:radius="1dp" />
+            <gradient
+                android:angle="0"
+                android:centerColor="#EDFFFFFF"
+                android:endColor="#00FFFFFF"
+                android:startColor="#00FFFFFF" />
+        </shape>
+    </item>
+
+    <item
+        android:bottom="1dp"
+        android:height="2dp"
+        android:left="30dp"
+        android:right="30dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="1dp" />
+            <gradient
+                android:angle="0"
+                android:centerColor="#5CFFFFFF"
+                android:endColor="#00FFFFFF"
+                android:startColor="#00FFFFFF" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#00FFFFFF" />
+            <corners android:radius="26dp" />
             <stroke
-                android:width="1dp"
-                android:color="@color/glass_inner" />
+                android:width="1.4dp"
+                android:color="#ADFFFFFF" />
         </shape>
     </item>
 

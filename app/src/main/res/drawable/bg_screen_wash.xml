@@ -1,45 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 底：虚焦人影的雾光照片，再压一层白纱，作为玻璃卡的透光来源 -->
+<!-- 底：虚焦人影的雾光照片，压一层薄白纱，再用边缘暗角收住画面 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
     <item>
         <bitmap
             android:gravity="fill"
-            android:src="@drawable/bg_ambient" />
+            android:src="@drawable/bg_glass" />
     </item>
 
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:endColor="#6BF4F5EF"
-                android:startColor="#3DF7F8F3" />
+                android:centerColor="#33FBFAF5"
+                android:endColor="#4DF1F3EC"
+                android:startColor="#1FFBFCF8" />
         </shape>
     </item>
 
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:centerX="0.18"
-                android:centerY="0.06"
+                android:centerX="0.5"
+                android:centerY="0.5"
                 android:gradientRadius="560dp"
                 android:type="radial"
-                android:startColor="@color/wash_green"
-                android:endColor="#00FFFFFF" />
-        </shape>
-    </item>
-
-    <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:centerX="0.92"
-                android:centerY="0.42"
-                android:gradientRadius="480dp"
-                android:type="radial"
-                android:startColor="@color/wash_sand"
-                android:endColor="#00FFFFFF" />
+                android:startColor="#00E8EBE1"
+                android:endColor="#63DEE2D6" />
         </shape>
     </item>
 
 </layer-list>
+
 
