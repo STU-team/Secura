@@ -53,6 +53,20 @@ class GuideOverlayView(context: Context) : View(context) {
     private var hasTarget = false
     private var hasHole = false
     private var hintText = ""
+    private var statusText = ""
+
+    private val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            17f,
+            resources.displayMetrics
+        )
+    }
+    private val statusBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F22F6B5B")
+    }
+    private var statusHeight = 0f
 
     private var offsetX = 0
     private var offsetY = 0
@@ -66,6 +80,12 @@ class GuideOverlayView(context: Context) : View(context) {
         hintText = hint
         hasTarget = target != null && target.width() > 0 && target.height() > 0
         if (hasTarget && target != null) screenTarget.set(target) else screenTarget.setEmpty()
+        invalidate()
+    }
+
+    /** 顶部状态条，告诉老人它已经在看当前页面了 */
+    fun setStatus(text: String) {
+        statusText = text
         invalidate()
     }
 
@@ -117,7 +137,27 @@ class GuideOverlayView(context: Context) : View(context) {
         canvas.restore()
 
         if (hasHole) canvas.drawRoundRect(hole, holeRadius, holeRadius, borderPaint)
+        drawStatus(canvas, width)
         drawHint(canvas, width, height)
+    }
+
+    private fun drawStatus(canvas: Canvas, width: Float) {
+        if (statusText.isEmpty()) {
+            statusHeight = 0f
+            return
+        }
+        val horizontalPadding = 18f * density
+        val verticalPadding = 10f * density
+        val textWidth = statusPaint.measureText(statusText)
+        val barWidth = textWidth + horizontalPadding * 2
+        val barHeight = statusPaint.textSize + verticalPadding * 2
+        statusHeight = barHeight
+        val left = (width - barWidth) / 2f
+        val top = safeTop + 10f * density
+        val bar = RectF(left, top, left + barWidth, top + barHeight)
+        canvas.drawRoundRect(bar, barHeight / 2f, barHeight / 2f, statusBgPaint)
+        val baseline = top + verticalPadding + statusPaint.textSize * 0.8f
+        canvas.drawText(statusText, left + horizontalPadding, baseline, statusPaint)
     }
 
     private fun drawHint(canvas: Canvas, width: Float, height: Float) {
@@ -136,7 +176,8 @@ class GuideOverlayView(context: Context) : View(context) {
         val bubbleWidth = layout.width + padding * 2
         val bubbleHeight = layout.height + padding * 1.6f
 
-        val limitTop = safeTop + sideMargin
+        // 有状态条时提示气泡往下让开，避免两条压在一起
+        val limitTop = safeTop + sideMargin + statusHeight + 10f * density
         val limitBottom = height - safeBottom - sideMargin
 
         var top = if (hasHole) hole.bottom + sideMargin else height / 2f

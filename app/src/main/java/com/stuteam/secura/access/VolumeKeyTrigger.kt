@@ -31,7 +31,8 @@ class VolumeKeyTrigger(private val context: Context) {
                 val held = SystemClock.uptimeMillis() - pressedAt
                 if (held >= HOLD_MS) {
                     restoreVolume()
-                    GuardController.enter(GuardController.Trigger.VOLUME_KEY)
+                    // 正在引导时再长按一次就是收起，避免误唤醒后关不掉
+                    GuardController.toggle(GuardController.Trigger.VOLUME_KEY)
                     true
                 } else {
                     false

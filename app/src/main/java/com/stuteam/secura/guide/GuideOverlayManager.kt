@@ -38,6 +38,7 @@ class GuideOverlayManager(
 
         val overlay = GuideOverlayView(context)
         applySafeArea(overlay)
+        overlay.setStatus(context.getString(R.string.guide_status_checking))
         overlay.setStep(target, hint)
 
         // 不接收触摸，老人仍然能点到下面的真实按钮

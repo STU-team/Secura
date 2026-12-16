@@ -4,7 +4,8 @@
     <string name="app_subtitle">安 引</string>
     <string name="section_permission">开启设置</string>
     <string name="section_wake">唤起方式</string>
-    <string name="section_check">试一试</string>
+    <string name="section_debug">开发自检</string>
+    <string name="wake_ready_hint">设置好就可以退出，随时喊一声或按音量键。</string>
 
     <string name="permission_overlay_name">显示在其他应用上层</string>
 
@@ -43,6 +44,7 @@
     <string name="wake_running_text">喊一声 安引 就会醒，关掉服务即停止录音</string>
 
     <string name="guide_demo_hint">这里会圈出要点的按钮</string>
+    <string name="guide_status_checking">正在看这一页</string>
 
     <string name="risk_title">这可能是付款页</string>
     <string name="risk_badge">先停下</string>

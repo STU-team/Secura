@@ -77,6 +77,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // 自检按钮只是开发期看效果用，正式包不出现
+        findViewById<android.view.View>(R.id.debugPanel).visibility =
+            if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
+
         findViewById<Button>(R.id.privacyEntry).setOnClickListener {
             startActivity(Intent(this, PrivacyActivity::class.java))
         }
