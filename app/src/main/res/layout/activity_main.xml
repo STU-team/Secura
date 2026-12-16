@@ -10,200 +10,121 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingTop="28dp"
-        android:paddingEnd="20dp"
+        android:paddingStart="22dp"
+        android:paddingTop="40dp"
+        android:paddingEnd="22dp"
         android:paddingBottom="32dp">
 
-        <!-- 顶部标识 -->
+        <!-- 报头：只有名字，靠字号和排距分层 -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:letterSpacing="-0.01"
             android:text="@string/app_name"
             android:textColor="@color/text_primary"
-            android:textSize="30sp"
+            android:textSize="34sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:letterSpacing="0.08"
+            android:layout_marginTop="8dp"
+            android:letterSpacing="0.22"
             android:text="@string/app_subtitle"
             android:textColor="@color/brand_deep"
-            android:textSize="16sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
-        <!-- 第一段：三项设置 -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:text="@string/section_permission"
-            android:textColor="@color/text_primary"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-
+        <!-- 三项设置：不加段标题，行距与统一行高说明它们是一组 -->
         <include
             android:id="@+id/rowOverlay"
             layout="@layout/item_permission"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp" />
+            android:layout_marginTop="38dp" />
 
         <include
             android:id="@+id/rowAccessibility"
             layout="@layout/item_permission"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" />
+            android:layout_marginTop="10dp" />
 
         <include
             android:id="@+id/rowNotification"
             layout="@layout/item_permission"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" />
+            android:layout_marginTop="10dp" />
 
-        <!-- 第二段：唤起方式 -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:text="@string/section_wake"
-            android:textColor="@color/text_primary"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-
+        <!-- 唤起：一张卡，一个主按钮，一行小字 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="26dp"
             android:background="@drawable/bg_card_warm"
-            android:elevation="8dp"
+            android:elevation="10dp"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:paddingStart="22dp"
+            android:paddingTop="22dp"
+            android:paddingEnd="22dp"
+            android:paddingBottom="20dp">
 
-            <TextView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/wake_volume_title"
-                android:textColor="@color/text_primary"
-                android:textSize="19sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="16dp"
-                android:background="@color/hairline" />
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/wake_voice_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/wake_voice_title"
-                android:textColor="@color/text_primary"
-                android:textSize="19sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/voiceStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:background="@drawable/badge_neutral"
+                    android:text="@string/wake_voice_status"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="@string/wake_voice_desc"
-                android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
-
-            <TextView
-                android:id="@+id/voiceStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/wake_voice_status"
-                android:textColor="@color/text_secondary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+            </LinearLayout>
 
             <Button
                 android:id="@+id/voiceToggle"
                 android:layout_width="match_parent"
                 android:layout_height="58dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="18dp"
                 android:background="@drawable/btn_primary"
                 android:stateListAnimator="@null"
                 android:text="@string/wake_voice_start"
                 android:textColor="@color/btn_primary_text"
-                android:textSize="19sp"
+                android:textSize="20sp"
                 android:textStyle="bold" />
-
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="@string/wake_ready_hint"
-            android:textColor="@color/text_secondary"
-            android:textSize="16sp" />
-
-        <!-- 开发自检，正式包不显示 -->
-        <LinearLayout
-            android:id="@+id/debugPanel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="28dp"
-            android:orientation="vertical"
-            android:visibility="gone">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/section_debug"
-                android:textColor="@color/text_muted"
-                android:textSize="16sp" />
-
-            <Button
-                android:id="@+id/debugHit"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/btn_secondary"
-                android:stateListAnimator="@null"
-                android:text="@string/wake_debug_hit"
-                android:textColor="@color/btn_secondary_text"
-                android:textSize="16sp"
-                android:visibility="gone" />
-
-            <Button
-                android:id="@+id/riskPreview"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/btn_secondary"
-                android:stateListAnimator="@null"
-                android:text="@string/risk_preview"
-                android:textColor="@color/btn_secondary_text"
-                android:textSize="18sp" />
-
-            <Button
-                android:id="@+id/fallbackPreview"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/btn_secondary"
-                android:stateListAnimator="@null"
-                android:text="@string/fallback_preview"
-                android:textColor="@color/btn_secondary_text"
-                android:textSize="18sp" />
+                android:layout_marginTop="16dp"
+                android:text="@string/wake_volume_hint"
+                android:textColor="@color/text_secondary"
+                android:textSize="15sp" />
 
         </LinearLayout>
 
+        <!-- 底部两行，靠字重与颜色退到第三层 -->
         <Button
             android:id="@+id/privacyEntry"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="28dp"
+            android:layout_height="54dp"
+            android:layout_marginTop="22dp"
             android:background="@drawable/btn_secondary"
             android:stateListAnimator="@null"
             android:text="@string/privacy_entry"
@@ -213,11 +134,68 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="26dp"
-            android:lineSpacingExtra="4dp"
+            android:layout_marginTop="20dp"
+            android:lineSpacingExtra="3dp"
             android:text="@string/privacy_note"
-            android:textColor="@color/text_muted"
+            android:textColor="@color/text_secondary"
             android:textSize="14sp" />
+
+        <!-- 开发自检：只在调试包露出，点一下才展开，避免抢正式界面的视觉 -->
+        <TextView
+            android:id="@+id/debugLink"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="26dp"
+            android:gravity="end"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:text="@string/section_debug"
+            android:textColor="@color/text_muted"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/debugPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/debugHit"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:background="@drawable/btn_secondary"
+                android:stateListAnimator="@null"
+                android:text="@string/wake_debug_hit"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="15sp"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/riskPreview"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/btn_secondary"
+                android:stateListAnimator="@null"
+                android:text="@string/risk_preview"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/fallbackPreview"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/btn_secondary"
+                android:stateListAnimator="@null"
+                android:text="@string/fallback_preview"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="15sp" />
+
+        </LinearLayout>
 
     </LinearLayout>
 </ScrollView>

@@ -77,9 +77,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 自检按钮只是开发期看效果用，正式包不出现
-        findViewById<android.view.View>(R.id.debugPanel).visibility =
-            if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
+        // 自检入口只在调试包露出，点标题才展开，正式界面保持安静
+        val debugLink = findViewById<TextView>(R.id.debugLink)
+        val debugPanel = findViewById<android.view.View>(R.id.debugPanel)
+        if (BuildConfig.DEBUG) {
+            debugLink.visibility = View.VISIBLE
+            debugLink.setOnClickListener {
+                debugPanel.visibility =
+                    if (debugPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
 
         findViewById<Button>(R.id.privacyEntry).setOnClickListener {
             startActivity(Intent(this, PrivacyActivity::class.java))

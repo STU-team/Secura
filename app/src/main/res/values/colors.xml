@@ -34,9 +34,9 @@
     <color name="wash_deep">#5CCFDBD2</color>
 
     <!-- 液态玻璃 -->
-    <color name="glass_fill">#E2FFFFFF</color>
-    <color name="glass_fill_strong">#F2FFFFFF</color>
-    <color name="glass_tint">#D2E9EEE7</color>
+    <color name="glass_fill">#C9FFFFFF</color>
+    <color name="glass_fill_strong">#EEFFFFFF</color>
+    <color name="glass_tint">#B8E9EEE7</color>
     <color name="glass_edge">#B3FFFFFF</color>
     <color name="glass_inner">#0F2B322E</color>
     <color name="glass_sheen">#7AFFFFFF</color>
@@ -45,4 +45,6 @@
     <color name="floating_idle">#6F857A</color>
     <color name="floating_guard">#5E7B6C</color>
 </resources>
+
+
 

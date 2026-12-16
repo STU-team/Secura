@@ -22,18 +22,18 @@
     <string name="accessibility_service_desc">识别当前页面上的文字与按钮位置，用于给出操作引导。不读取密码与验证码。</string>
 
     <string name="wake_title">唤起方式</string>
-    <string name="wake_volume_title">长按音量减键</string>
+    <string name="wake_volume_hint">长按音量减键也能唤起</string>
     <string name="wake_voice_title">喊一声 安引</string>
     <string name="wake_voice_desc">麦克风与摄像头同时确认</string>
-    <string name="wake_voice_status">未开启</string>
-    <string name="wake_need_accessibility">先开启无障碍辅助，按键唤起才会生效</string>
+    <string name="wake_voice_status">未开</string>
+    <string name="wake_need_accessibility">先开无障碍</string>
     <string name="wake_enter_hint">已进入引导，正在识别当前页面</string>
     <string name="wake_exit_hint">已退出引导</string>
 
     <string name="wake_voice_start">开启语音唤醒</string>
     <string name="wake_voice_stop">关掉语音唤醒</string>
-    <string name="wake_voice_listening">正在听，喊一声 安引</string>
-    <string name="wake_voice_off">语音唤醒已关掉</string>
+    <string name="wake_voice_listening">正在听</string>
+    <string name="wake_voice_off">已关掉</string>
     <string name="wake_voice_need_mic">先允许麦克风，才能听到你喊安引</string>
     <string name="wake_voice_need_camera">先允许前摄，才能在听到之后看你有没有在说</string>
     <string name="wake_voice_failed">语音唤醒没能启动，请重试一次</string>
@@ -78,3 +78,4 @@
     <string name="privacy_back">返回</string>
     <string name="privacy_entry">隐私说明</string>
 </resources>
+
