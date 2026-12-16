@@ -2,11 +2,10 @@ package com.stuteam.secura.guard
 
 import com.stuteam.secura.flow.GuideState
 
-/** 护航态唯一入口，边缘内滑、音量键与语音唤醒都从这里改状态，后续识别结果也接这里 */
+/** 护航态唯一入口，按键与语音唤醒都从这里改状态，后续识别结果也接这里 */
 object GuardController {
 
     enum class Trigger {
-        EDGE_SWIPE,
         VOLUME_KEY,
         VOICE_WAKE,
         UNKNOWN

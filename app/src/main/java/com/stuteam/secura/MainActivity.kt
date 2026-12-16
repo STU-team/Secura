@@ -22,8 +22,7 @@ class MainActivity : AppCompatActivity() {
     private data class Row(val type: PermissionType, val container: View)
 
     private lateinit var rows: List<Row>
-    private lateinit var edgeStatus: TextView
-    private lateinit var edgeToggle: Button
+    private lateinit var voiceStatus: TextView
     private lateinit var riskPreview: Button
     private lateinit var fallbackPreview: Button
 
@@ -45,9 +44,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        edgeStatus = findViewById(R.id.edgeStatus)
-        edgeToggle = findViewById(R.id.edgeToggle)
-        edgeToggle.setOnClickListener { toggleEdgeStrip() }
+        voiceStatus = findViewById(R.id.voiceStatus)
         riskPreview = findViewById(R.id.riskPreview)
         riskPreview.setOnClickListener {
             SecuraAccessibilityService.instance?.previewRisk()
@@ -106,37 +103,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshWake() {
         val service = SecuraAccessibilityService.instance
-        val shown = service?.isEdgeStripVisible == true
-
-        edgeStatus.setText(
-            when {
-                service == null -> R.string.wake_need_accessibility
-                shown -> R.string.wake_status_on
-                else -> R.string.wake_status_off
-            }
-        )
-        edgeStatus.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (shown) R.color.status_ok else R.color.status_pending
-            )
-        )
-        edgeToggle.isEnabled = service != null
-        edgeToggle.setText(
-            if (shown) R.string.wake_edge_action_hide else R.string.wake_edge_action_show
+        voiceStatus.setText(
+            if (service == null) R.string.wake_need_accessibility else R.string.wake_voice_status
         )
         riskPreview.isEnabled = service != null
         fallbackPreview.isEnabled = service != null
-    }
-
-    private fun toggleEdgeStrip() {
-        val service = SecuraAccessibilityService.instance
-        if (service == null) {
-            Toast.makeText(this, R.string.wake_need_accessibility, Toast.LENGTH_SHORT).show()
-            return
-        }
-        service.setEdgeStripVisible(!service.isEdgeStripVisible)
-        refreshWake()
     }
 
     private fun openSetting(type: PermissionType) {
