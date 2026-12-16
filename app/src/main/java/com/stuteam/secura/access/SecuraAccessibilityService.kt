@@ -7,11 +7,14 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import com.stuteam.secura.R
 import com.stuteam.secura.capture.PageSnapshotCollector
 import com.stuteam.secura.capture.RecognitionRequester
 import com.stuteam.secura.capture.RecognitionResultJson
 import com.stuteam.secura.floating.FloatingEntryManager
+import com.stuteam.secura.guard.GuardController
 import com.stuteam.secura.guide.GuideOverlayManager
+import com.stuteam.secura.guide.RiskOverlayManager
 import com.stuteam.secura.screen.ScreenEnvironment
 import com.stuteam.secura.screen.ScreenEnvironmentReader
 
@@ -20,6 +23,7 @@ class SecuraAccessibilityService : AccessibilityService() {
 
     private var floating: FloatingEntryManager? = null
     private var overlay: GuideOverlayManager? = null
+    private var risk: RiskOverlayManager? = null
     private var volumeKey: VolumeKeyTrigger? = null
     private var recognizer: RecognitionRequester? = null
 
@@ -33,6 +37,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         screen = ScreenEnvironmentReader.read(this)
         floating = FloatingEntryManager(this).also { it.show() }
         overlay = GuideOverlayManager(this, screen)
+        risk = RiskOverlayManager(this)
         volumeKey = VolumeKeyTrigger(this)
         Log.d(TAG, "screen " + screen?.toJson())
     }
@@ -97,7 +102,14 @@ class SecuraAccessibilityService : AccessibilityService() {
         recognizer = requester
     }
 
+    /** 识别层接入前的风险态自检入口 */
+    fun previewRisk() {
+        GuardController.block(getString(R.string.risk_preview_reason))
+    }
+
     private fun release() {
+        risk?.release()
+        risk = null
         overlay?.release()
         overlay = null
         floating?.hide()

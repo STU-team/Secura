@@ -20,12 +20,28 @@ object GuardController {
     var state: GuideState = GuideState.IDLE
         private set
 
+    var blockReason: String? = null
+        private set
+
     val isGuarding: Boolean
         get() = state == GuideState.GUIDING
 
-    fun enter(trigger: Trigger) = switchTo(GuideState.GUIDING, trigger)
+    fun enter(trigger: Trigger) {
+        blockReason = null
+        switchTo(GuideState.GUIDING, trigger)
+    }
 
-    fun exit() = switchTo(GuideState.IDLE, Trigger.UNKNOWN)
+    fun block(reason: String) {
+        blockReason = reason
+        if (state == GuideState.BLOCKED) return
+        state = GuideState.BLOCKED
+        notifyAll(Trigger.UNKNOWN)
+    }
+
+    fun exit() {
+        blockReason = null
+        switchTo(GuideState.IDLE, Trigger.UNKNOWN)
+    }
 
     fun toggle(trigger: Trigger) {
         if (isGuarding) exit() else enter(trigger)
@@ -42,6 +58,10 @@ object GuardController {
     private fun switchTo(next: GuideState, trigger: Trigger) {
         if (state == next) return
         state = next
-        listeners.toList().forEach { it.onGuardStateChanged(next, trigger) }
+        notifyAll(trigger)
+    }
+
+    private fun notifyAll(trigger: Trigger) {
+        listeners.toList().forEach { it.onGuardStateChanged(state, trigger) }
     }
 }

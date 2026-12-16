@@ -35,4 +35,12 @@
     <string name="floating_exit_hint">已退出引导</string>
 
     <string name="guide_demo_hint">识别模块接入后，这里会圈出要点的按钮</string>
+
+    <string name="risk_title">先等一下，这可能是付款页面</string>
+    <string name="risk_default_reason">Secura 不会帮你点付款，也不会读你的密码和验证码。钱的事，最好叫上家人一起看。</string>
+    <string name="risk_action_help">找家人帮忙</string>
+    <string name="risk_action_exit">退出引导</string>
+    <string name="risk_help_hint">已记录求助，后续会在这里直接联系家人</string>
+    <string name="risk_preview">预览风险拦截页</string>
+    <string name="risk_preview_reason">这是一段演示说明：当前页面出现了付款按钮和验证码输入框，Secura 先停下来，不给任何点击引导。</string>
 </resources>

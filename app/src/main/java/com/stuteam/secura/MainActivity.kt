@@ -24,6 +24,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rows: List<Row>
     private lateinit var floatingStatus: TextView
     private lateinit var floatingToggle: Button
+    private lateinit var riskPreview: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +47,10 @@ class MainActivity : AppCompatActivity() {
         floatingStatus = findViewById(R.id.floatingStatus)
         floatingToggle = findViewById(R.id.floatingToggle)
         floatingToggle.setOnClickListener { toggleFloating() }
+        riskPreview = findViewById(R.id.riskPreview)
+        riskPreview.setOnClickListener {
+            SecuraAccessibilityService.instance?.previewRisk()
+        }
     }
 
     override fun onResume() {
@@ -94,6 +99,7 @@ class MainActivity : AppCompatActivity() {
         floatingToggle.setText(
             if (shown) R.string.floating_action_hide else R.string.floating_action_show
         )
+        riskPreview.isEnabled = service != null
     }
 
     private fun toggleFloating() {
