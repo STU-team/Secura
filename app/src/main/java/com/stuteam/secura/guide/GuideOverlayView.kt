@@ -13,8 +13,10 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import android.util.Log
 import android.util.TypedValue
 import android.view.View
+import com.stuteam.secura.screen.CoordinateMapper
 
 /** 引导层：半透明遮罩挖出高亮洞，配一条老人看得清的大字提示 */
 class GuideOverlayView(context: Context) : View(context) {
@@ -41,33 +43,68 @@ class GuideOverlayView(context: Context) : View(context) {
         )
     }
 
+    private val screenTarget = Rect()
     private val hole = RectF()
+    private var hasTarget = false
     private var hasHole = false
     private var hintText = ""
+
+    private var offsetX = 0
+    private var offsetY = 0
+    private var safeTop = 0
+    private var safeBottom = 0
 
     private val padding = 18f * density
     private val holeRadius = 12f * density
 
     fun setStep(target: Rect?, hint: String) {
         hintText = hint
-        hasHole = target != null && target.width() > 0 && target.height() > 0
-        if (hasHole && target != null) {
-            hole.set(
-                target.left.toFloat(),
-                target.top.toFloat(),
-                target.right.toFloat(),
-                target.bottom.toFloat()
-            )
-        } else {
-            hole.setEmpty()
-        }
+        hasTarget = target != null && target.width() > 0 && target.height() > 0
+        if (hasTarget && target != null) screenTarget.set(target) else screenTarget.setEmpty()
         invalidate()
+    }
+
+    fun setSafeArea(topInset: Int, bottomInset: Int) {
+        safeTop = topInset
+        safeBottom = bottomInset
+        invalidate()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val location = IntArray(2)
+        getLocationOnScreen(location)
+        if (location[0] != offsetX || location[1] != offsetY) {
+            offsetX = location[0]
+            offsetY = location[1]
+            Log.d(TAG, "overlay-offset $offsetX,$offsetY")
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
         val width = width.toFloat()
         val height = height.toFloat()
         if (width <= 0f || height <= 0f) return
+
+        hasHole = false
+        if (hasTarget) {
+            val mapped = CoordinateMapper.toWindow(screenTarget, offsetX, offsetY)
+            hasHole = CoordinateMapper.intersectSafeArea(
+                mapped,
+                width.toInt(),
+                height.toInt(),
+                safeTop,
+                safeBottom
+            )
+            if (hasHole) {
+                hole.set(
+                    mapped.left.toFloat(),
+                    mapped.top.toFloat(),
+                    mapped.right.toFloat(),
+                    mapped.bottom.toFloat()
+                )
+            }
+        }
 
         canvas.saveLayer(0f, 0f, width, height, null)
         canvas.drawRect(0f, 0f, width, height, maskPaint)
@@ -81,7 +118,8 @@ class GuideOverlayView(context: Context) : View(context) {
     private fun drawHint(canvas: Canvas, width: Float, height: Float) {
         if (hintText.isEmpty()) return
 
-        val maxTextWidth = (width - 2 * (24f * density) - 2 * padding).toInt().coerceAtLeast(1)
+        val sideMargin = 24f * density
+        val maxTextWidth = (width - 2 * sideMargin - 2 * padding).toInt().coerceAtLeast(1)
         val layout = StaticLayout.Builder
             .obtain(hintText, 0, hintText.length, textPaint, maxTextWidth)
             .setMaxLines(2)
@@ -92,13 +130,16 @@ class GuideOverlayView(context: Context) : View(context) {
 
         val bubbleWidth = layout.width + padding * 2
         val bubbleHeight = layout.height + padding * 1.6f
-        val margin = 24f * density
 
-        var top = if (hasHole) hole.bottom + margin else height / 2f
-        if (hasHole && top + bubbleHeight > height - margin) top = hole.top - margin - bubbleHeight
-        if (top < margin) top = margin
+        val limitTop = safeTop + sideMargin
+        val limitBottom = height - safeBottom - sideMargin
 
-        val left = ((width - bubbleWidth) / 2f).coerceIn(margin, (width - bubbleWidth - margin).coerceAtLeast(margin))
+        var top = if (hasHole) hole.bottom + sideMargin else height / 2f
+        if (hasHole && top + bubbleHeight > limitBottom) top = hole.top - sideMargin - bubbleHeight
+        top = top.coerceIn(limitTop, (limitBottom - bubbleHeight).coerceAtLeast(limitTop))
+
+        val left = ((width - bubbleWidth) / 2f)
+            .coerceIn(sideMargin, (width - bubbleWidth - sideMargin).coerceAtLeast(sideMargin))
         val bubble = RectF(left, top, left + bubbleWidth, top + bubbleHeight)
         canvas.drawRoundRect(bubble, 16f * density, 16f * density, bubblePaint)
 
@@ -126,5 +167,9 @@ class GuideOverlayView(context: Context) : View(context) {
             close()
         }
         canvas.drawPath(path, arrowPaint)
+    }
+
+    private companion object {
+        const val TAG = "Secura"
     }
 }

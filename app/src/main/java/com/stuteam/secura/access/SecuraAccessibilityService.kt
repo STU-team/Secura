@@ -30,10 +30,10 @@ class SecuraAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        floating = FloatingEntryManager(this).also { it.show() }
-        overlay = GuideOverlayManager(this)
-        volumeKey = VolumeKeyTrigger(this)
         screen = ScreenEnvironmentReader.read(this)
+        floating = FloatingEntryManager(this).also { it.show() }
+        overlay = GuideOverlayManager(this, screen)
+        volumeKey = VolumeKeyTrigger(this)
         Log.d(TAG, "screen " + screen?.toJson())
     }
 
@@ -61,9 +61,11 @@ class SecuraAccessibilityService : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val current = ScreenEnvironmentReader.read(this)
+        screen = current
         floating?.onScreenChanged()
-        screen = ScreenEnvironmentReader.read(this)
-        Log.d(TAG, "screen-changed " + screen?.toJson())
+        overlay?.updateScreen(current)
+        Log.d(TAG, "screen-changed " + current.toJson())
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean = volumeKey?.onKeyEvent(event) ?: false
