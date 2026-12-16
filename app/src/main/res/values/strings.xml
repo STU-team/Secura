@@ -33,4 +33,6 @@
     <string name="floating_hint_tip">也可以长按音量减键半秒唤起</string>
     <string name="floating_enter_hint">已进入引导，正在识别当前页面</string>
     <string name="floating_exit_hint">已退出引导</string>
+
+    <string name="guide_demo_hint">识别模块接入后，这里会圈出要点的按钮</string>
 </resources>

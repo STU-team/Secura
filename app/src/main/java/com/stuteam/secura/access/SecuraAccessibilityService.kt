@@ -11,6 +11,7 @@ import com.stuteam.secura.capture.PageSnapshotCollector
 import com.stuteam.secura.capture.RecognitionRequester
 import com.stuteam.secura.capture.RecognitionResultJson
 import com.stuteam.secura.floating.FloatingEntryManager
+import com.stuteam.secura.guide.GuideOverlayManager
 import com.stuteam.secura.screen.ScreenEnvironment
 import com.stuteam.secura.screen.ScreenEnvironmentReader
 
@@ -18,6 +19,7 @@ import com.stuteam.secura.screen.ScreenEnvironmentReader
 class SecuraAccessibilityService : AccessibilityService() {
 
     private var floating: FloatingEntryManager? = null
+    private var overlay: GuideOverlayManager? = null
     private var volumeKey: VolumeKeyTrigger? = null
     private var recognizer: RecognitionRequester? = null
 
@@ -29,6 +31,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         floating = FloatingEntryManager(this).also { it.show() }
+        overlay = GuideOverlayManager(this)
         volumeKey = VolumeKeyTrigger(this)
         screen = ScreenEnvironmentReader.read(this)
         Log.d(TAG, "screen " + screen?.toJson())
@@ -93,6 +96,8 @@ class SecuraAccessibilityService : AccessibilityService() {
     }
 
     private fun release() {
+        overlay?.release()
+        overlay = null
         floating?.hide()
         floating = null
         volumeKey = null
