@@ -22,4 +22,15 @@
 
     <string name="privacy_note">不读取密码、验证码、银行卡与聊天内容，屏幕信息只在本机处理，退出后不保留</string>
     <string name="accessibility_service_desc">识别当前页面上的文字与按钮位置，用于给出操作引导。不读取密码与验证码。</string>
+
+    <string name="floating_title">全局求助按钮</string>
+    <string name="floating_status_on">按钮已显示，任意界面都能看到，可拖动到顺手的位置</string>
+    <string name="floating_status_off">按钮未显示，开启无障碍辅助后会自动出现</string>
+    <string name="floating_need_accessibility">先开启无障碍辅助，按钮才会显示</string>
+    <string name="floating_action_show">显示悬浮按钮</string>
+    <string name="floating_action_hide">隐藏悬浮按钮</string>
+    <string name="floating_entry_label">引</string>
+    <string name="floating_hint_tip">也可以长按音量减键半秒唤起</string>
+    <string name="floating_enter_hint">已进入引导，正在识别当前页面</string>
+    <string name="floating_exit_hint">已退出引导</string>
 </resources>

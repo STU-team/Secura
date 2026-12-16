@@ -9,9 +9,11 @@ import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.stuteam.secura.access.SecuraAccessibilityService
 import com.stuteam.secura.permission.PermissionChecker
 import com.stuteam.secura.permission.PermissionType
 
@@ -20,6 +22,8 @@ class MainActivity : AppCompatActivity() {
     private data class Row(val type: PermissionType, val container: View)
 
     private lateinit var rows: List<Row>
+    private lateinit var floatingStatus: TextView
+    private lateinit var floatingToggle: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,12 +42,17 @@ class MainActivity : AppCompatActivity() {
                 openSetting(row.type)
             }
         }
+
+        floatingStatus = findViewById(R.id.floatingStatus)
+        floatingToggle = findViewById(R.id.floatingToggle)
+        floatingToggle.setOnClickListener { toggleFloating() }
     }
 
     override fun onResume() {
         super.onResume()
         // 从系统设置返回后重新检测，不停留在旧状态
         refreshStatus()
+        refreshFloating()
     }
 
     private fun refreshStatus() {
@@ -62,6 +71,39 @@ class MainActivity : AppCompatActivity() {
             button.isEnabled = !granted
             button.setText(if (granted) R.string.action_granted else R.string.action_grant)
         }
+    }
+
+    private fun refreshFloating() {
+        val service = SecuraAccessibilityService.instance
+        val shown = service?.isFloatingVisible == true
+
+        floatingStatus.setText(
+            when {
+                service == null -> R.string.floating_need_accessibility
+                shown -> R.string.floating_status_on
+                else -> R.string.floating_status_off
+            }
+        )
+        floatingStatus.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (shown) R.color.status_ok else R.color.status_pending
+            )
+        )
+        floatingToggle.isEnabled = service != null
+        floatingToggle.setText(
+            if (shown) R.string.floating_action_hide else R.string.floating_action_show
+        )
+    }
+
+    private fun toggleFloating() {
+        val service = SecuraAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(this, R.string.floating_need_accessibility, Toast.LENGTH_SHORT).show()
+            return
+        }
+        service.setFloatingVisible(!service.isFloatingVisible)
+        refreshFloating()
     }
 
     private fun openSetting(type: PermissionType) {
