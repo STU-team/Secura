@@ -27,6 +27,7 @@ object GuardController {
         get() = state == GuideState.GUIDING
 
     fun enter(trigger: Trigger) {
+        if (state == GuideState.BLOCKED) return
         blockReason = null
         switchTo(GuideState.GUIDING, trigger)
     }

@@ -2,9 +2,8 @@ package com.stuteam.secura.permission
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import com.stuteam.secura.access.SecuraAccessibilityService
 
 /** 三项前置能力，缺任何一项引导都无法工作 */
@@ -19,7 +18,7 @@ object PermissionChecker {
     fun isGranted(context: Context, type: PermissionType): Boolean = when (type) {
         PermissionType.OVERLAY -> Settings.canDrawOverlays(context)
         PermissionType.ACCESSIBILITY -> isAccessibilityEnabled(context)
-        PermissionType.NOTIFICATION -> isNotificationGranted(context)
+        PermissionType.NOTIFICATION -> NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     fun isAllGranted(context: Context): Boolean =
@@ -37,12 +36,4 @@ object PermissionChecker {
             cn != null && cn.packageName == target.packageName && cn.className == target.className
         }
     }
-
-    private fun isNotificationGranted(context: Context): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
 }

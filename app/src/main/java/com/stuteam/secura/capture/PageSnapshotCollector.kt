@@ -25,9 +25,14 @@ object PageSnapshotCollector {
     ) {
         if (out.size >= MAX_NODES || depth > MAX_DEPTH) return
 
-        val text = node.text?.toString().orEmpty()
-        val desc = node.contentDescription?.toString().orEmpty()
         val isPassword = node.isPassword
+        val isEditable = node.isEditable
+        val text = if (!isPassword && !isEditable) node.text?.toString().orEmpty() else ""
+        val desc = when {
+            isPassword -> ""
+            isEditable -> node.hintText?.toString().orEmpty()
+            else -> node.contentDescription?.toString().orEmpty()
+        }
         // 整行条目常常只有外层可点、文字在子节点上，把父层的可点状态带下来
         val clickableHere = insideClickable || node.isClickable
 
