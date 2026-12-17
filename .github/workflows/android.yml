@@ -28,7 +28,12 @@ jobs:
           key: models-${{ hashFiles('scripts/download-models.sh') }}
 
       - name: 下载语音依赖
-        run: bash scripts/download-models.sh
+        run: |
+          if [ -f scripts/download-models.sh ]; then
+            bash scripts/download-models.sh
+          else
+            echo "该分支还没有依赖脚本，跳过下载"
+          fi
 
       - name: 补齐 SDK 组件
         run: |
