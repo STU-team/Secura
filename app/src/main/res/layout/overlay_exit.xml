@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 引导层自带的退出按钮，单独一个窗口，只占按钮这块，不挡页面其它地方 -->
+<Button xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/guideExit"
+    android:layout_width="wrap_content"
+    android:layout_height="56dp"
+    android:background="@drawable/btn_exit"
+    android:minWidth="180dp"
+    android:paddingStart="32dp"
+    android:paddingEnd="32dp"
+    android:stateListAnimator="@null"
+    android:text="@string/guide_exit"
+    android:textColor="@color/text_primary"
+    android:textSize="19sp"
+    android:textStyle="bold" />

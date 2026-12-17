@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# 下载语音唤醒依赖：sherpa-onnx 运行时（AAR）与中文关键词模型
+# 用法：bash scripts/download-models.sh
+# 国内直连 GitHub 很慢时用镜像：PROXY=https://gh-proxy.com/ bash scripts/download-models.sh
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CACHE="$ROOT/.cache/models"
+PROXY="${PROXY:-}"
+mkdir -p "$CACHE"
+
+AAR_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.18/sherpa-onnx-1.12.18.aar"
+AAR_SHA="8f39642456f14ee471fed5e158d68e684dc68683da543e52e3a55c698b479a92"
+KWS_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2"
+KWS_SHA="68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6"
+
+fetch() {
+  local name="$1" url="$2" sha="$3"
+  local target="$CACHE/$name"
+  if [ -f "$target" ] && [ "$(shasum -a 256 "$target" | cut -d' ' -f1)" = "$sha" ]; then
+    echo "已存在且校验通过：$name"
+    return
+  fi
+  echo "下载 ${PROXY}${url}"
+  curl -L --retry 5 --retry-delay 3 -o "$target" "${PROXY}${url}"
+  if [ "$(shasum -a 256 "$target" | cut -d' ' -f1)" != "$sha" ]; then
+    echo "SHA256 不匹配：$name" >&2
+    exit 1
+  fi
+}
+
+fetch "sherpa-onnx.aar" "$AAR_URL" "$AAR_SHA"
+fetch "kws-zh-en.tar.bz2" "$KWS_URL" "$KWS_SHA"
+
+mkdir -p "$ROOT/app/libs"
+cp "$CACHE/sherpa-onnx.aar" "$ROOT/app/libs/sherpa-onnx.aar"
+
+rm -rf "$CACHE/kws" && mkdir -p "$CACHE/kws"
+tar -xjf "$CACHE/kws-zh-en.tar.bz2" -C "$CACHE/kws"
+MODEL="$CACHE/kws/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+ASSETS="$ROOT/app/src/main/assets/kws"
+mkdir -p "$ASSETS"
+cp "$MODEL/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx" "$ASSETS/encoder.int8.onnx"
+cp "$MODEL/decoder-epoch-13-avg-2-chunk-16-left-64.onnx" "$ASSETS/decoder.onnx"
+cp "$MODEL/joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx" "$ASSETS/joiner.int8.onnx"
+cp "$MODEL/tokens.txt" "$ASSETS/tokens.txt"
+
+echo "完成：AAR 已放 app/libs，模型已放 app/src/main/assets/kws"

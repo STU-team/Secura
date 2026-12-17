@@ -14,6 +14,11 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
+
+        // 语音模型只带主流架构：真机 arm64，模拟器 x86_64，避免包体翻几倍
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -30,6 +35,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // 调试包的模拟入口要用 BuildConfig.DEBUG 判断
+    buildFeatures {
+        buildConfig = true
+    }
 }
 
 dependencies {
@@ -37,4 +47,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation(project(":core-recognize"))
     implementation(project(":core-flow"))
+
+    // 语音唤醒：关键词检测用 sherpa-onnx 本地推理，前摄复核用 ML Kit 人脸检测
+    implementation(files("libs/sherpa-onnx.aar"))
+    implementation("com.google.mlkit:face-detection:16.1.7")
 }

@@ -1,25 +1,139 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Secura</string>
-    <string name="app_subtitle">安引</string>
-
-    <string name="permission_title">使用前需要开启三项设置</string>
-    <string name="permission_subtitle">三项都开启后才能给出引导，任何一项没开都不会工作</string>
+    <string name="app_subtitle">安 引</string>
+    <string name="section_permission">开启设置</string>
+    <string name="section_wake">唤起方式</string>
+    <string name="section_debug">开发自检</string>
+    <string name="wake_ready_hint">设置好就可以退出，随时喊一声或按音量键。</string>
 
     <string name="permission_overlay_name">显示在其他应用上层</string>
-    <string name="permission_overlay_desc">用于在屏幕上显示高亮与提示</string>
 
     <string name="permission_accessibility_name">无障碍辅助</string>
-    <string name="permission_accessibility_desc">用于识别当前页面，只读取界面上的文字与按钮位置</string>
 
     <string name="permission_notification_name">通知</string>
-    <string name="permission_notification_desc">用于提示引导状态</string>
 
     <string name="status_granted">已开启</string>
     <string name="status_denied">未开启</string>
     <string name="action_grant">去开启</string>
     <string name="action_granted">已完成</string>
 
-    <string name="privacy_note">不读取密码、验证码、银行卡与聊天内容，屏幕信息只在本机处理，退出后不保留</string>
+    <string name="privacy_note">不读密码、验证码和聊天内容，只在本机处理</string>
     <string name="accessibility_service_desc">识别当前页面上的文字与按钮位置，用于给出操作引导。不读取密码与验证码。</string>
+
+    <string name="wake_title">唤起方式</string>
+    <string name="wake_volume_hint">长按音量减键也能唤起</string>
+    <string name="wake_voice_title">喊一声 安引</string>
+    <string name="wake_voice_desc">麦克风与摄像头同时确认</string>
+    <string name="wake_voice_status">未开</string>
+    <string name="wake_need_accessibility">先开无障碍</string>
+    <string name="wake_enter_hint">已进入引导，正在识别当前页面</string>
+    <string name="wake_exit_hint">已退出引导</string>
+
+    <string name="wake_voice_start">开启语音唤醒</string>
+    <string name="wake_voice_stop">关掉语音唤醒</string>
+    <string name="wake_voice_listening">正在听</string>
+    <string name="wake_voice_off">已关掉</string>
+    <string name="wake_voice_need_mic">先允许麦克风，才能听到你喊安引</string>
+    <string name="wake_voice_need_camera">先允许前摄，才能在听到之后看你有没有在说</string>
+    <string name="wake_voice_failed">语音唤醒没能启动，请重试一次</string>
+    <string name="wake_debug_hit">调试：模拟喊到 安引</string>
+    <string name="wake_channel_name">语音唤醒</string>
+    <string name="wake_channel_desc">麦克风听关键词时显示，关掉后停止</string>
+    <string name="wake_running_title">Secura 正在听</string>
+    <string name="wake_running_text">喊一声 安引 就会醒，关掉服务即停止录音</string>
+
+    <string name="guide_demo_hint">这里会圈出要点的按钮</string>
+    <string name="guide_status_checking">正在看这一页</string>
+    <string name="guide_status_unsure">这一页没认出来</string>
+    <string name="guide_tap_here">点这里</string>
+    <string name="guide_exit">退出引导</string>
+
+    <string name="risk_title">这可能是付款页</string>
+    <string name="risk_badge">先停下</string>
+    <string name="risk_default_reason">别急着付，叫上家人一起看。</string>
+    <string name="risk_action_help">找家人帮忙</string>
+    <string name="risk_action_exit">退出引导</string>
+    <string name="risk_help_hint">已记录求助，后续会在这里直接联系家人</string>
+    <string name="risk_preview">看看风险页</string>
+    <string name="risk_preview_reason">付款与验证码页面，不给点击引导。</string>
+
+    <string name="fallback_title">这一页我没看懂</string>
+    <string name="fallback_badge">没认出来</string>
+    <string name="fallback_message">慢慢点，或者叫家人帮忙。</string>
+    <string name="fallback_waiting">正在看这一页，请稍等一下</string>
+    <string name="fallback_action">知道了</string>
+    <string name="fallback_preview">看看兜底提示</string>
+
+    <string name="privacy_title">隐私说明</string>
+    <string name="privacy_subtitle">读什么，不读什么</string>
+    <string name="privacy_read_title">会读的</string>
+    <string name="privacy_read_body">当前屏幕上的文字与按钮位置，用来判断这是哪一类页面；当前应用的包名；屏幕尺寸、状态栏与导航栏高度，用来把高亮画在正确的位置。语音唤醒开着时，麦克风只用来听有没有喊 安引；听到之后前摄开一秒钟，只看有没有人脸、嘴部有没有动。</string>
+    <string name="privacy_not_read_title">不读的</string>
+    <string name="privacy_not_read_body">密码与验证码输入框里的内容，采集时会直接跳过；聊天记录、相册、通讯录；位置。麦克风不录音存档，前摄不拍照存图，看清有没有人之后就关掉。</string>
+    <string name="privacy_local_title">怎么处理</string>
+    <string name="privacy_local_body">屏幕信息只在手机内存里处理，不上传服务器，不写入文件，退出引导后不保留。</string>
+    <string name="privacy_close_title">怎么关掉</string>
+    <string name="privacy_close_body">系统设置里进入无障碍，关闭 Secura 即可停止读取；语音唤醒关掉后麦克风与前摄都不会再启动。</string>
+    <string name="privacy_back">返回</string>
+    <string name="privacy_entry">隐私说明</string>
+    <string name="nav_home">首页</string>
+    <string name="nav_profile">我的</string>
+    <string name="profile_title">我的</string>
+    <string name="profile_permission">应用设置</string>
+    <string name="profile_version">版本</string>
+    <string name="profile_family">家庭社区</string>
+    <string name="profile_not_login">未登录</string>
+    <string name="profile_login_entry">登录或注册</string>
+    <string name="profile_logout">退出登录</string>
+
+    <string name="login_title">登录</string>
+    <string name="login_register_title">注册</string>
+    <string name="login_phone">手机号</string>
+    <string name="login_phone_hint">11 位手机号</string>
+    <string name="login_code">验证码</string>
+    <string name="login_code_hint">6 位验证码</string>
+    <string name="login_password">密码</string>
+    <string name="login_password_hint">至少 6 位</string>
+    <string name="login_send_code">获取验证码</string>
+    <string name="login_resend">%1$d 秒后重发</string>
+    <string name="login_action">登录</string>
+    <string name="login_action_register">注册并登录</string>
+    <string name="login_mode_code">验证码登录</string>
+    <string name="login_mode_password">密码登录</string>
+    <string name="login_switch_register">没有账号，去注册</string>
+    <string name="login_switch_login">已有账号，去登录</string>
+    <string name="login_debug_code">演示环境验证码 123456</string>
+    <string name="login_error_phone">手机号要是 11 位数字</string>
+    <string name="login_error_code">验证码不对，再试一次</string>
+    <string name="login_error_password">密码至少 6 位</string>
+    <string name="login_error_exists">这个手机号已注册，直接登录</string>
+    <string name="login_error_missing">这个手机号还没注册</string>
+    <string name="login_error_wrong">手机号或密码不对</string>
+    <string name="login_code_sent">验证码已发送</string>
+
+    <string name="family_title">家庭社区</string>
+    <string name="family_create">创建家庭</string>
+    <string name="family_name">家庭名称</string>
+    <string name="family_name_hint">例如 老李家</string>
+    <string name="family_create_action">创建</string>
+    <string name="family_join">加入家庭</string>
+    <string name="family_code">邀请码</string>
+    <string name="family_code_hint">6 位邀请码</string>
+    <string name="family_join_action">加入</string>
+    <string name="family_role_pick">我的身份</string>
+    <string name="family_invite_label">把这串码给家人</string>
+    <string name="family_members">成员</string>
+    <string name="family_leave">退出家庭</string>
+    <string name="family_need_login">先登录，再建家庭</string>
+    <string name="family_error_name">家庭名称不能为空</string>
+    <string name="family_error_code">邀请码是 6 位数字</string>
+    <string name="family_error_no_code">没有这个邀请码</string>
+    <string name="family_error_joined">已经在家庭里了，先退出再切</string>
+    <string name="family_error_taken">这个家庭里两个身份都有人了</string>
+    <string name="role_elder">老人</string>
+    <string name="role_child">子女</string>
 </resources>
+
+
+

@@ -33,3 +33,9 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# 语音唤醒的二进制依赖，由 scripts/download-models.* 拉取，不进仓库
+.cache/
+app/libs/*.aar
+app/src/main/assets/kws/*.onnx
+app/src/main/assets/kws/tokens.txt

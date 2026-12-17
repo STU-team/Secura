@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 输入框：半透明玻璃底，避免和卡片糊成一片 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#B3FFFFFF" />
+            <corners android:radius="18dp" />
+            <stroke
+                android:width="1.2dp"
+                android:color="#4D6F857A" />
+        </shape>
+    </item>
+
+</layer-list>
