@@ -32,6 +32,23 @@
         </activity>
 
         <activity
+            android:name=".FamilyActivity"
+            android:exported="false"
+            android:label="@string/family_title"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".LoginActivity"
+            android:exported="false"
+            android:label="@string/login_title"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ProfileActivity"
+            android:exported="false"
+            android:label="@string/profile_title" />
+
+        <activity
             android:name=".PrivacyActivity"
             android:exported="false"
             android:label="@string/privacy_title" />

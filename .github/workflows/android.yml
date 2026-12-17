@@ -1,0 +1,54 @@
+name: android
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # 语音依赖不进仓库，按脚本现下；命中缓存就不重复拉几十兆
+      - uses: actions/cache@v4
+        with:
+          path: .cache/models
+          key: models-${{ hashFiles('scripts/download-models.sh') }}
+
+      - name: 下载语音依赖
+        run: |
+          if [ -f scripts/download-models.sh ]; then
+            bash scripts/download-models.sh
+          else
+            echo "该分支还没有依赖脚本，跳过下载"
+          fi
+
+      - name: 补齐 SDK 组件
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;35.0.0" > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 编译调试包
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --console=plain --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

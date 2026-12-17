@@ -1,22 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 引导层退出按钮：压在暗底上，用实心白底加阴影保证看得清 -->
+<!-- 引导层退出按钮：压在暗遮罩上，用高不透明玻璃保证看得清 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
+
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/surface_warm" />
+            <solid android:color="@color/brand_soft" />
             <corners android:radius="28dp" />
             <stroke
-                android:width="1.5dp"
+                android:width="1.4dp"
                 android:color="@color/brand" />
         </shape>
     </item>
+
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/surface" />
+            <solid android:color="@color/glass_fill_strong" />
             <corners android:radius="28dp" />
             <stroke
-                android:width="1.5dp"
-                android:color="@color/brand" />
+                android:width="1.2dp"
+                android:color="#CC6F857A" />
         </shape>
     </item>
+
 </selector>

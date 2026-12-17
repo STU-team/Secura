@@ -22,18 +22,18 @@
     <string name="accessibility_service_desc">识别当前页面上的文字与按钮位置，用于给出操作引导。不读取密码与验证码。</string>
 
     <string name="wake_title">唤起方式</string>
-    <string name="wake_volume_title">长按音量减键</string>
+    <string name="wake_volume_hint">长按音量减键也能唤起</string>
     <string name="wake_voice_title">喊一声 安引</string>
     <string name="wake_voice_desc">麦克风与摄像头同时确认</string>
-    <string name="wake_voice_status">未开启</string>
-    <string name="wake_need_accessibility">先开启无障碍辅助，按键唤起才会生效</string>
+    <string name="wake_voice_status">未开</string>
+    <string name="wake_need_accessibility">先开无障碍</string>
     <string name="wake_enter_hint">已进入引导，正在识别当前页面</string>
     <string name="wake_exit_hint">已退出引导</string>
 
     <string name="wake_voice_start">开启语音唤醒</string>
     <string name="wake_voice_stop">关掉语音唤醒</string>
-    <string name="wake_voice_listening">正在听，喊一声 安引</string>
-    <string name="wake_voice_off">语音唤醒已关掉</string>
+    <string name="wake_voice_listening">正在听</string>
+    <string name="wake_voice_off">已关掉</string>
     <string name="wake_voice_need_mic">先允许麦克风，才能听到你喊安引</string>
     <string name="wake_voice_need_camera">先允许前摄，才能在听到之后看你有没有在说</string>
     <string name="wake_voice_failed">语音唤醒没能启动，请重试一次</string>
@@ -77,4 +77,63 @@
     <string name="privacy_close_body">系统设置里进入无障碍，关闭 Secura 即可停止读取；语音唤醒关掉后麦克风与前摄都不会再启动。</string>
     <string name="privacy_back">返回</string>
     <string name="privacy_entry">隐私说明</string>
+    <string name="nav_home">首页</string>
+    <string name="nav_profile">我的</string>
+    <string name="profile_title">我的</string>
+    <string name="profile_permission">应用设置</string>
+    <string name="profile_version">版本</string>
+    <string name="profile_family">家庭社区</string>
+    <string name="profile_not_login">未登录</string>
+    <string name="profile_login_entry">登录或注册</string>
+    <string name="profile_logout">退出登录</string>
+
+    <string name="login_title">登录</string>
+    <string name="login_register_title">注册</string>
+    <string name="login_phone">手机号</string>
+    <string name="login_phone_hint">11 位手机号</string>
+    <string name="login_code">验证码</string>
+    <string name="login_code_hint">6 位验证码</string>
+    <string name="login_password">密码</string>
+    <string name="login_password_hint">至少 6 位</string>
+    <string name="login_send_code">获取验证码</string>
+    <string name="login_resend">%1$d 秒后重发</string>
+    <string name="login_action">登录</string>
+    <string name="login_action_register">注册并登录</string>
+    <string name="login_mode_code">验证码登录</string>
+    <string name="login_mode_password">密码登录</string>
+    <string name="login_switch_register">没有账号，去注册</string>
+    <string name="login_switch_login">已有账号，去登录</string>
+    <string name="login_debug_code">演示环境验证码 123456</string>
+    <string name="login_error_phone">手机号要是 11 位数字</string>
+    <string name="login_error_code">验证码不对，再试一次</string>
+    <string name="login_error_password">密码至少 6 位</string>
+    <string name="login_error_exists">这个手机号已注册，直接登录</string>
+    <string name="login_error_missing">这个手机号还没注册</string>
+    <string name="login_error_wrong">手机号或密码不对</string>
+    <string name="login_code_sent">验证码已发送</string>
+
+    <string name="family_title">家庭社区</string>
+    <string name="family_create">创建家庭</string>
+    <string name="family_name">家庭名称</string>
+    <string name="family_name_hint">例如 老李家</string>
+    <string name="family_create_action">创建</string>
+    <string name="family_join">加入家庭</string>
+    <string name="family_code">邀请码</string>
+    <string name="family_code_hint">6 位邀请码</string>
+    <string name="family_join_action">加入</string>
+    <string name="family_role_pick">我的身份</string>
+    <string name="family_invite_label">把这串码给家人</string>
+    <string name="family_members">成员</string>
+    <string name="family_leave">退出家庭</string>
+    <string name="family_need_login">先登录，再建家庭</string>
+    <string name="family_error_name">家庭名称不能为空</string>
+    <string name="family_error_code">邀请码是 6 位数字</string>
+    <string name="family_error_no_code">没有这个邀请码</string>
+    <string name="family_error_joined">已经在家庭里了，先退出再切</string>
+    <string name="family_error_taken">这个家庭里两个身份都有人了</string>
+    <string name="role_elder">老人</string>
+    <string name="role_child">子女</string>
 </resources>
+
+
+

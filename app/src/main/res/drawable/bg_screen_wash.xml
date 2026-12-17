@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 底：虚焦人影照片，白边与柔光已烘进图里，单层绘制，避免出现色阶接缝 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item>
+        <bitmap
+            android:gravity="fill"
+            android:src="@drawable/bg_glass" />
+    </item>
+
+</layer-list>

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,8 +29,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rows: List<Row>
     private lateinit var voiceStatus: TextView
     private lateinit var voiceToggle: Button
-    private lateinit var riskPreview: Button
-    private lateinit var fallbackPreview: Button
 
     // 语音唤醒要的两项运行时权限，允许之后自动接着开服务
     private val wakePermissionLauncher = registerForActivityResult(
@@ -59,31 +58,25 @@ class MainActivity : AppCompatActivity() {
         voiceToggle = findViewById(R.id.voiceToggle)
         voiceToggle.setOnClickListener { toggleWake() }
 
-        riskPreview = findViewById(R.id.riskPreview)
-        riskPreview.setOnClickListener {
-            SecuraAccessibilityService.instance?.previewRisk()
+        findViewById<android.view.View>(R.id.navProfile).setOnClickListener {
+            startActivity(Intent(this, ProfileActivity::class.java))
         }
+        markNavSelected()
+    }
 
-        fallbackPreview = findViewById(R.id.fallbackPreview)
-        fallbackPreview.setOnClickListener {
-            SecuraAccessibilityService.instance?.previewFallback()
-        }
+    /** 底部两页，首页这侧深雾绿，另一侧退到灰 */
+    private fun markNavSelected() {
+        tintNav(R.id.navHomeIcon, R.id.navHomeText, true)
+        tintNav(R.id.navProfileIcon, R.id.navProfileText, false)
+    }
 
-        // 调试包提供一个不依赖前摄的入口，方便在模拟器上验证唤起后的界面
-        findViewById<Button>(R.id.debugHit).apply {
-            visibility = if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
-            setOnClickListener {
-                GuardController.enter(GuardController.Trigger.VOICE_WAKE)
-            }
-        }
-
-        // 自检按钮只是开发期看效果用，正式包不出现
-        findViewById<android.view.View>(R.id.debugPanel).visibility =
-            if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
-
-        findViewById<Button>(R.id.privacyEntry).setOnClickListener {
-            startActivity(Intent(this, PrivacyActivity::class.java))
-        }
+    private fun tintNav(iconId: Int, textId: Int, selected: Boolean) {
+        val color = ContextCompat.getColor(
+            this,
+            if (selected) R.color.brand_deep else R.color.text_muted
+        )
+        findViewById<ImageView>(iconId).setColorFilter(color)
+        findViewById<TextView>(textId).setTextColor(color)
     }
 
     override fun onResume() {
@@ -157,8 +150,6 @@ class MainActivity : AppCompatActivity() {
         voiceToggle.setText(
             if (listening) R.string.wake_voice_stop else R.string.wake_voice_start
         )
-        riskPreview.isEnabled = service != null
-        fallbackPreview.isEnabled = service != null
     }
 
     private fun toggleWake() {
