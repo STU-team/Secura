@@ -1,0 +1,42 @@
+package com.stuteam.secura.capture
+
+import android.graphics.Rect
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** 页面节点摘要，A 只把可见文字与位置交给 B，不读输入框内容 */
+data class PageNode(
+    val text: String,
+    val desc: String,
+    val className: String,
+    val clickable: Boolean,
+    val bounds: Rect
+) {
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("t", text)
+        put("d", desc)
+        put("c", className)
+        put("k", clickable)
+        put("r", intArrayOf(bounds.left, bounds.top, bounds.right, bounds.bottom).toJson())
+    }
+}
+
+fun IntArray.toJson(): JSONArray {
+    val array = JSONArray()
+    forEach { array.put(it) }
+    return array
+}
+
+/** 当前页面的节点快照，包名用于场景规则判断 */
+data class PageSnapshot(
+    val packageName: String,
+    val nodes: List<PageNode>
+) {
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("pkg", packageName)
+        put("count", nodes.size)
+        put("nodes", JSONArray().apply { nodes.forEach { put(it.toJson()) } })
+    }
+}

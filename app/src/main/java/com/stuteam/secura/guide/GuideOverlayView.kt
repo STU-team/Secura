@@ -1,0 +1,222 @@
+package com.stuteam.secura.guide
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.util.Log
+import android.util.TypedValue
+import android.view.View
+import com.stuteam.secura.screen.CoordinateMapper
+
+/** 引导层：半透明遮罩挖出高亮洞，配一条老人看得清的大字提示 */
+class GuideOverlayView(context: Context) : View(context) {
+
+    private val density = resources.displayMetrics.density
+
+    private val maskPaint = Paint().apply { color = Color.parseColor("#99000000") }
+    private val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+    }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.5f * density
+        color = Color.parseColor("#E8912C")
+    }
+    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val bubbleStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = Color.parseColor("#F0DDBF")
+    }
+    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#20201D")
+        textSize = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            23f,
+            resources.displayMetrics
+        )
+    }
+
+    private val screenTarget = Rect()
+    private val hole = RectF()
+    private var hasTarget = false
+    private var hasHole = false
+    private var hintText = ""
+    private var statusText = ""
+
+    private val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            17f,
+            resources.displayMetrics
+        )
+    }
+    private val statusBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F22F6B5B")
+    }
+    private var statusHeight = 0f
+
+    private var offsetX = 0
+    private var offsetY = 0
+    private var safeTop = 0
+    private var safeBottom = 0
+
+    private val padding = 20f * density
+    private val holeRadius = 16f * density
+
+    fun setStep(target: Rect?, hint: String) {
+        hintText = hint
+        hasTarget = target != null && target.width() > 0 && target.height() > 0
+        if (hasTarget && target != null) screenTarget.set(target) else screenTarget.setEmpty()
+        invalidate()
+    }
+
+    /** 顶部状态条，告诉老人它已经在看当前页面了 */
+    fun setStatus(text: String) {
+        statusText = text
+        invalidate()
+    }
+
+    fun setSafeArea(topInset: Int, bottomInset: Int) {
+        safeTop = topInset
+        safeBottom = bottomInset
+        invalidate()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val location = IntArray(2)
+        getLocationOnScreen(location)
+        if (location[0] != offsetX || location[1] != offsetY) {
+            offsetX = location[0]
+            offsetY = location[1]
+            Log.d(TAG, "overlay-offset $offsetX,$offsetY")
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val width = width.toFloat()
+        val height = height.toFloat()
+        if (width <= 0f || height <= 0f) return
+
+        hasHole = false
+        if (hasTarget) {
+            val mapped = CoordinateMapper.toWindow(screenTarget, offsetX, offsetY)
+            hasHole = CoordinateMapper.intersectSafeArea(
+                mapped,
+                width.toInt(),
+                height.toInt(),
+                safeTop,
+                safeBottom
+            )
+            if (hasHole) {
+                hole.set(
+                    mapped.left.toFloat(),
+                    mapped.top.toFloat(),
+                    mapped.right.toFloat(),
+                    mapped.bottom.toFloat()
+                )
+            }
+        }
+
+        canvas.saveLayer(0f, 0f, width, height, null)
+        canvas.drawRect(0f, 0f, width, height, maskPaint)
+        if (hasHole) canvas.drawRoundRect(hole, holeRadius, holeRadius, clearPaint)
+        canvas.restore()
+
+        if (hasHole) canvas.drawRoundRect(hole, holeRadius, holeRadius, borderPaint)
+        drawStatus(canvas, width)
+        drawHint(canvas, width, height)
+    }
+
+    private fun drawStatus(canvas: Canvas, width: Float) {
+        if (statusText.isEmpty()) {
+            statusHeight = 0f
+            return
+        }
+        val horizontalPadding = 18f * density
+        val verticalPadding = 10f * density
+        val textWidth = statusPaint.measureText(statusText)
+        val barWidth = textWidth + horizontalPadding * 2
+        val barHeight = statusPaint.textSize + verticalPadding * 2
+        statusHeight = barHeight
+        val left = (width - barWidth) / 2f
+        val top = safeTop + 10f * density
+        val bar = RectF(left, top, left + barWidth, top + barHeight)
+        canvas.drawRoundRect(bar, barHeight / 2f, barHeight / 2f, statusBgPaint)
+        val baseline = top + verticalPadding + statusPaint.textSize * 0.8f
+        canvas.drawText(statusText, left + horizontalPadding, baseline, statusPaint)
+    }
+
+    private fun drawHint(canvas: Canvas, width: Float, height: Float) {
+        if (hintText.isEmpty()) return
+
+        val sideMargin = 24f * density
+        val maxTextWidth = (width - 2 * sideMargin - 2 * padding).toInt().coerceAtLeast(1)
+        val layout = StaticLayout.Builder
+            .obtain(hintText, 0, hintText.length, textPaint, maxTextWidth)
+            .setMaxLines(2)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setLineSpacing(4f * density, 1f)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .build()
+
+        val bubbleWidth = layout.width + padding * 2
+        val bubbleHeight = layout.height + padding * 1.6f
+
+        // 有状态条时提示气泡往下让开，避免两条压在一起
+        val limitTop = safeTop + sideMargin + statusHeight + 10f * density
+        val limitBottom = height - safeBottom - sideMargin
+
+        var top = if (hasHole) hole.bottom + sideMargin else height / 2f
+        if (hasHole && top + bubbleHeight > limitBottom) top = hole.top - sideMargin - bubbleHeight
+        top = top.coerceIn(limitTop, (limitBottom - bubbleHeight).coerceAtLeast(limitTop))
+
+        val left = ((width - bubbleWidth) / 2f)
+            .coerceIn(sideMargin, (width - bubbleWidth - sideMargin).coerceAtLeast(sideMargin))
+        val bubble = RectF(left, top, left + bubbleWidth, top + bubbleHeight)
+        canvas.drawRoundRect(bubble, 22f * density, 22f * density, bubblePaint)
+        canvas.drawRoundRect(bubble, 22f * density, 22f * density, bubbleStrokePaint)
+
+        canvas.save()
+        canvas.translate(left + padding, top + padding * 0.8f)
+        layout.draw(canvas)
+        canvas.restore()
+
+        if (hasHole) drawArrow(canvas, bubble)
+    }
+
+    // 箭头只指向高亮区，不碰任何可点控件，避免被误认为要点击
+    private fun drawArrow(canvas: Canvas, bubble: RectF) {
+        val above = bubble.top > hole.bottom
+        val tipY = if (above) hole.bottom else hole.top
+        val baseY = if (above) bubble.top else bubble.bottom
+        if (kotlin.math.abs(baseY - tipY) < 6f * density) return
+
+        val size = 9f * density
+        val direction = if (above) -1f else 1f
+        val path = Path().apply {
+            moveTo(hole.centerX(), tipY)
+            lineTo(hole.centerX() - size, baseY + direction * size * 2f)
+            lineTo(hole.centerX() + size, baseY + direction * size * 2f)
+            close()
+        }
+        canvas.drawPath(path, arrowPaint)
+    }
+
+    private companion object {
+        const val TAG = "Secura"
+    }
+}
