@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Secura</string>
+    <string name="launcher_name">安引</string>
     <string name="app_subtitle">安 引</string>
     <string name="section_permission">开启设置</string>
     <string name="section_wake">唤起方式</string>
