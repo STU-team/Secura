@@ -107,6 +107,14 @@ class SecuraAccessibilityService : AccessibilityService() {
     val latestScreen: ScreenEnvironment?
         get() = screen
 
+    // 所有能处理桌面入口的应用，用来判断当前是不是停在桌面
+    private val homePackages: Set<String> by lazy {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        packageManager.queryIntentActivities(intent, 0)
+            .mapNotNull { it.activityInfo?.packageName }
+            .toSet()
+    }
+
     fun setRecognizer(requester: RecognitionRequester?) {
         recognizer = requester
     }
@@ -126,6 +134,15 @@ class SecuraAccessibilityService : AccessibilityService() {
         val manager = overlay ?: return
         val root = rootInActiveWindow
         val pkg = root?.packageName?.toString().orEmpty()
+
+        // 桌面没有操作流程可讲，圈到天气部件反而误导，这里只说明当前看不了
+        if (pkg.isNotEmpty() && pkg in homePackages) {
+            manager.update("", null)
+            manager.updateStatus(getString(R.string.guide_status_unsure))
+            Log.d(TAG, "home-screen skip " + pkg)
+            return
+        }
+
         val snapshot = PageSnapshotCollector.collect(root, pkg)
         val width = screen?.widthPx ?: resources.displayMetrics.widthPixels
         val height = screen?.heightPx ?: resources.displayMetrics.heightPixels
@@ -133,6 +150,8 @@ class SecuraAccessibilityService : AccessibilityService() {
         // 很多应用的整行条目本身不带 clickable，这里按有文字、尺寸像一行来判断
         val inBody = snapshot.nodes.filter { node ->
             (node.text.isNotBlank() || node.desc.isNotBlank()) &&
+                // 桌面部件、其他应用的浮层会带着自己的包名混进来，一律不要
+                (node.packageName.isEmpty() || node.packageName == pkg) &&
                 node.bounds.top > height * 0.12f &&
                 node.bounds.bottom < height * 0.92f &&
                 node.bounds.width() > width * 0.25f &&

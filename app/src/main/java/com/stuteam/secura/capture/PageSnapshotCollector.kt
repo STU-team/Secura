@@ -40,7 +40,8 @@ object PageSnapshotCollector {
                     desc = desc,
                     className = node.className?.toString().orEmpty(),
                     clickable = clickableHere,
-                    bounds = bounds
+                    bounds = bounds,
+                    packageName = node.packageName?.toString().orEmpty()
                 )
             )
         }
