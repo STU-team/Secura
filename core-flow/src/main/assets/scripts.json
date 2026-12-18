@@ -1,6 +1,9 @@
 {
-  "version": "1.1",
+  "version": "1.2",
   "source": "docs/话术库.md 第三节（精简版）",
+  "replies": {
+    "wakeReply": "我在"
+  },
   "scenes": {
     "AD": {
       "riskOnly": false,

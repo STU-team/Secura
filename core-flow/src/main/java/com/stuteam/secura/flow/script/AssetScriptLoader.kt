@@ -17,12 +17,23 @@ class AssetScriptLoader(
     fallback: ScriptLoader = ScriptLoader()
 ) {
     private val loader: ScriptLoader
+    private val reply: ReplyLoader
 
     init {
+        var parsedReply = ReplyLoader()
         loader = runCatching {
             val json = context.assets.open(ASSET_NAME).bufferedReader().use { it.readText() }
+            parsedReply = parseReply(json)
             parse(json)
         }.getOrElse { fallback }
+        reply = parsedReply
+    }
+
+    private fun parseReply(json: String): ReplyLoader {
+        val root = JSONObject(json)
+        val replies = root.optJSONObject("replies") ?: return ReplyLoader()
+        val wake = replies.optString("wakeReply").ifBlank { null }
+        return ReplyLoader(ReplyScript(wakeReply = wake))
     }
 
     private fun parse(json: String): ScriptLoader {
@@ -60,6 +71,7 @@ class AssetScriptLoader(
     fun fallbackOf(scene: SceneType): String? = loader.fallbackOf(scene)
     fun extraOf(scene: SceneType): String? = loader.extraOf(scene)
     fun isRiskOnly(scene: SceneType): Boolean = loader.isRiskOnly(scene)
+    fun wakeReply(): String? = reply.wakeReply()
 
     companion object {
         private const val ASSET_NAME = "scripts.json"
