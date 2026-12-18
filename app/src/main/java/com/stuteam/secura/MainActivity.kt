@@ -4,17 +4,14 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.View
-import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import com.stuteam.secura.access.SecuraAccessibilityService
 import com.stuteam.secura.guard.GuardController
@@ -24,11 +21,11 @@ import com.stuteam.secura.voice.VoiceWakeService
 
 class MainActivity : AppCompatActivity() {
 
-    private data class Row(val type: PermissionType, val container: View)
-
-    private lateinit var rows: List<Row>
+    private lateinit var systemPermissionToggles: Map<PermissionType, SwitchCompat>
     private lateinit var voiceStatus: TextView
-    private lateinit var voiceToggle: Button
+    private lateinit var voiceToggle: SwitchCompat
+    private lateinit var accessibilityToggle: SwitchCompat
+    private lateinit var accessibilityHint: TextView
 
     // 语音唤醒要的两项运行时权限，允许之后自动接着开服务
     private val wakePermissionLauncher = registerForActivityResult(
@@ -41,22 +38,27 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        rows = listOf(
-            Row(PermissionType.OVERLAY, findViewById(R.id.rowOverlay)),
-            Row(PermissionType.ACCESSIBILITY, findViewById(R.id.rowAccessibility)),
-            Row(PermissionType.NOTIFICATION, findViewById(R.id.rowNotification))
+        systemPermissionToggles = mapOf(
+            PermissionType.OVERLAY to findViewById(R.id.overlayToggle),
+            PermissionType.NOTIFICATION to findViewById(R.id.notificationToggle)
         )
-
-        rows.forEach { row ->
-            row.container.findViewById<TextView>(R.id.permName).setText(titleOf(row.type))
-            row.container.findViewById<Button>(R.id.permButton).setOnClickListener {
-                openSetting(row.type)
+        systemPermissionToggles.forEach { (type, toggle) ->
+            toggle.setOnClickListener {
+                toggle.isChecked = PermissionChecker.isGranted(this, type)
+                openSetting(type)
             }
         }
 
+        accessibilityToggle = findViewById(R.id.accessibilityToggle)
+        accessibilityHint = findViewById(R.id.accessibilityHint)
+        accessibilityToggle.setOnClickListener { toggleAccessibility() }
+
         voiceStatus = findViewById(R.id.voiceStatus)
         voiceToggle = findViewById(R.id.voiceToggle)
-        voiceToggle.setOnClickListener { toggleWake() }
+        voiceToggle.setOnClickListener {
+            toggleWake()
+            refreshWake()
+        }
 
         findViewById<android.view.View>(R.id.navProfile).setOnClickListener {
             startActivity(Intent(this, ProfileActivity::class.java))
@@ -77,6 +79,20 @@ class MainActivity : AppCompatActivity() {
         )
         findViewById<ImageView>(iconId).setColorFilter(color)
         findViewById<TextView>(textId).setTextColor(color)
+    }
+
+    private fun toggleAccessibility() {
+        val enabled = PermissionChecker.isGranted(this, PermissionType.ACCESSIBILITY)
+        val service = SecuraAccessibilityService.instance
+        if (enabled && service != null) {
+            GuardController.exit()
+            VoiceWakeService.stop(this)
+            service.disableSelf()
+            refreshWake()
+        } else {
+            accessibilityToggle.isChecked = enabled
+            openSetting(PermissionType.ACCESSIBILITY)
+        }
     }
 
     override fun onResume() {
@@ -103,54 +119,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatus() {
-        rows.forEach { row ->
-            val granted = PermissionChecker.isGranted(this, row.type)
-            val status = row.container.findViewById<TextView>(R.id.permStatus)
-            val button = row.container.findViewById<Button>(R.id.permButton)
-
-            status.setText(if (granted) R.string.status_granted else R.string.status_denied)
-            status.setTextColor(
-                ContextCompat.getColor(
-                    this,
-                    if (granted) R.color.status_ok else R.color.status_pending
-                )
-            )
-            status.setBackgroundResource(
-                if (granted) R.drawable.badge_ok else R.drawable.badge_pending
-            )
-            button.isEnabled = !granted
-            button.setText(if (granted) R.string.action_granted else R.string.action_grant)
-            // 已开启就不再占一块灰色按钮，靠右侧徽标表达状态
-            button.visibility = if (granted) View.GONE else View.VISIBLE
+        val enabled = PermissionChecker.isGranted(this, PermissionType.ACCESSIBILITY)
+        accessibilityToggle.isChecked = enabled
+        accessibilityHint.setText(
+            if (enabled) R.string.wake_volume_hint else R.string.home_accessibility_enable_hint
+        )
+        systemPermissionToggles.forEach { (type, toggle) ->
+            toggle.isChecked = PermissionChecker.isGranted(this, type)
         }
     }
+
 
     private fun refreshWake() {
-        val service = SecuraAccessibilityService.instance
+        val accessibilityActive = SecuraAccessibilityService.instance != null &&
+            PermissionChecker.isGranted(this, PermissionType.ACCESSIBILITY)
         val listening = VoiceWakeService.listening
-        when {
-            listening -> {
-                voiceStatus.setText(R.string.wake_voice_listening)
-                voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
-                voiceStatus.setBackgroundResource(R.drawable.badge_ok)
+        voiceToggle.isChecked = listening
+        voiceToggle.isEnabled = accessibilityActive || listening
+        voiceStatus.setText(
+            when {
+                listening -> R.string.wake_voice_listening
+                !accessibilityActive -> R.string.wake_need_accessibility
+                else -> R.string.home_voice_hint
             }
-
-            service == null -> {
-                voiceStatus.setText(R.string.wake_need_accessibility)
-                voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_pending))
-                voiceStatus.setBackgroundResource(R.drawable.badge_pending)
-            }
-
-            else -> {
-                voiceStatus.setText(R.string.wake_voice_off)
-                voiceStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-                voiceStatus.setBackgroundResource(R.drawable.badge_neutral)
-            }
-        }
-        voiceToggle.setText(
-            if (listening) R.string.wake_voice_stop else R.string.wake_voice_start
         )
     }
+
 
     private fun toggleWake() {
         if (VoiceWakeService.listening) {
@@ -165,6 +159,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startWake() {
+        if (SecuraAccessibilityService.instance == null ||
+            !PermissionChecker.isGranted(this, PermissionType.ACCESSIBILITY)
+        ) {
+            refreshWake()
+            return
+        }
         runCatching { VoiceWakeService.start(this) }
             .onFailure {
                 Toast.makeText(this, R.string.wake_voice_failed, Toast.LENGTH_LONG).show()
@@ -197,15 +197,12 @@ class MainActivity : AppCompatActivity() {
                 runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                     .onFailure { openAppDetailSetting() }
 
-            PermissionType.NOTIFICATION ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    requestPermissions(
-                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                        REQ_NOTIFICATION
-                    )
-                } else {
-                    openAppDetailSetting()
-                }
+            PermissionType.NOTIFICATION -> runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            }.onFailure { openAppDetailSetting() }
         }
     }
 
@@ -221,15 +218,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    @StringRes
-    private fun titleOf(type: PermissionType): Int = when (type) {
-        PermissionType.OVERLAY -> R.string.permission_overlay_name
-        PermissionType.ACCESSIBILITY -> R.string.permission_accessibility_name
-        PermissionType.NOTIFICATION -> R.string.permission_notification_name
-    }
 
     private companion object {
-        const val REQ_NOTIFICATION = 1001
         val WAKE_PERMISSIONS = arrayOf(
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.CAMERA

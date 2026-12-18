@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Widget.Secura.HomeSwitch" parent="Widget.AppCompat.CompoundButton.Switch">
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textOn">@string/home_switch_on</item>
+        <item name="android:textOff">@string/home_switch_off</item>
+        <item name="android:thumb">@drawable/bg_home_switch_thumb</item>
+        <item name="track">@drawable/bg_home_switch_track</item>
+        <item name="showText">true</item>
+        <item name="switchMinWidth">70dp</item>
+        <item name="switchPadding">12dp</item>
+        <item name="switchTextAppearance">@style/TextAppearance.Secura.SwitchState</item>
+        <item name="splitTrack">false</item>
+    </style>
+
+    <style name="TextAppearance.Secura.SwitchState" parent="TextAppearance.AppCompat">
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="textAllCaps">false</item>
+    </style>
+    <style name="Widget.Secura.HomeSwitchRow" parent="">
+        <item name="android:addStatesFromChildren">true</item>
+        <item name="android:background">@drawable/bg_home_switch_row</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="android:elevation">4dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <style name="TextAppearance.Secura.HomeSwitchHint" parent="TextAppearance.AppCompat">
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+</resources>

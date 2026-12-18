@@ -49,7 +49,7 @@
     <string name="guide_tap_here">点这里</string>
     <string name="guide_exit">退出引导</string>
 
-    <string name="risk_title">这可能是付款页</string>
+    <string name="risk_title">请先停止操作</string>
     <string name="risk_badge">先停下</string>
     <string name="risk_default_reason">别急着付，叫上家人一起看。</string>
     <string name="risk_action_help">找家人帮忙</string>
@@ -133,6 +133,13 @@
     <string name="family_error_taken">这个家庭里两个身份都有人了</string>
     <string name="role_elder">老人</string>
     <string name="role_child">子女</string>
+    <string name="home_accessibility_enable_hint">开启时前往系统设置授权</string>
+    <string name="home_voice_toggle">语音唤醒</string>
+    <string name="home_voice_hint">喊一声「安引」开启引导</string>
+    <string name="home_system_permissions_hint">点按开关，前往系统设置更改</string>
+    <string name="home_overlay_toggle">悬浮窗</string>
+    <string name="home_switch_on">开</string>
+    <string name="home_switch_off">关</string>
 </resources>
 
 
