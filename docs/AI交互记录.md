@@ -18,3 +18,4 @@
 | 2026-12-16 | A | 豆包 | 实现引导层渲染 | 遮罩挖洞、圈选、提示条不超两行 | GuideOverlayView 初版 | 修改后采用 | 补安全区取交集，提示条超出底部时翻到上方 |
 | 2026-12-16 | A | 豆包 | 整理 Android Studio 启动报错 | 报错截图与进程信息 | 锁冲突定位与处理步骤 | 直接采用 | 无 |
 | 2026-12-17 | C | 豆包 | 实现 C-3 语音播报模块 | 按分工 C-3：默认 0.8 倍速可调 0.6–1.0、长句断句、0.3 秒起播延迟、打断/重播/静音、无引擎降级；纯 Kotlin 层可单测 | SpeechSpeed、SentenceSplitter、SpeakQueue、SpeechSpeaker 与 22 个单测 | 修改后采用 | 起播延迟改为主线程 Handler 延迟喂句；修正静音状态迁移；补全队列重播与单测；以 main 表格格式追加本条 |
+| 2026-12-18 | C | 豆包 | 实现 C-4 话术资源化与加载 | 六个场景话术落结构化资源，按场景+步骤索引加载，缺项兜底不崩溃，支持占位符插值 | SceneScript、ScriptLoader、ScriptInterpolator、AssetScriptLoader、scripts.json 与 11 个单测 | 修改后采用 | 未新增第三方 JSON 库，解析用 Android 内置 org.json；内置纯 Kotlin 表作为 JSON 解析失败的回退；补越界与缺失占位符用例 |
