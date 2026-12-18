@@ -26,18 +26,18 @@ class ScriptLoaderTest {
     @Test
     fun `speak for existing step returns script text`() {
         val text = loader.speakFor(SceneType.AD, 2)
-        assertEquals("看屏幕最右上角，有一个小叉，点一下就能关掉", text)
+        assertEquals("看右上角，点小叉关掉", text)
     }
 
     @Test
     fun `display text for step matches`() {
-        assertEquals("点右上角的小叉，可以关掉", loader.displayFor(SceneType.AD, 2))
+        assertEquals("点右上角小叉", loader.displayFor(SceneType.AD, 2))
     }
 
     @Test
     fun `out of range step falls back to fallback sentence`() {
         val text = loader.speakFor(SceneType.AD, 99)
-        assertEquals("这个广告比较顽固，我帮您退出去，您按屏幕下面的退出就好", text)
+        assertEquals("广告关不掉，按下面退出就好", text)
     }
 
     @Test
@@ -58,13 +58,22 @@ class ScriptLoaderTest {
 
     @Test
     fun `extra sentence exists for live shopping countdown`() {
-        assertEquals("上面写的限时是催人的，不用着急", loader.extraOf(SceneType.LIVE_SHOPPING))
+        assertEquals("限时是催人的，不用急", loader.extraOf(SceneType.LIVE_SHOPPING))
         assertNull(loader.extraOf(SceneType.AD))
     }
 
     @Test
     fun `fallback for payment is verification code warning`() {
-        assertEquals("要验证码的地方最容易出事，谁要验证码都先别给", loader.fallbackOf(SceneType.PAYMENT))
+        assertEquals("要验证码的地方，先别给", loader.fallbackOf(SceneType.PAYMENT))
+    }
+
+    @Test
+    fun `every speak line stays short`() {
+        SceneType.values().forEach { scene ->
+            loader.scriptOf(scene).steps.forEach { step ->
+                assertTrue("${scene} 步骤 ${step.index} 播报过长", step.speakText.length <= 16)
+            }
+        }
     }
 }
 

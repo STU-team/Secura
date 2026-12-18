@@ -20,7 +20,8 @@ import java.util.Locale
  */
 class SpeechSpeaker(
     private val context: Context,
-    private val queue: SpeakQueue = SpeakQueue()
+    private val queue: SpeakQueue = SpeakQueue(),
+    private val chime: ChimePlayer = ChimePlayer()
 ) {
     /** TTS 初始化结果 */
     sealed interface InitResult {
@@ -113,10 +114,11 @@ class SpeechSpeaker(
         return count
     }
 
-    /** 取队列下一句朗读；静音下不喂给引擎 */
+    /** 取队列下一句朗读；静音下不喂给引擎；播报前按间隔规则响提示音 */
     private fun speakNext() {
         val item = queue.next() ?: return
         if (queue.muted) return
+        chime.playIfNeeded()
         val utteranceId = "secura-${System.nanoTime()}"
         tts?.speak(item.text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
@@ -125,6 +127,7 @@ class SpeechSpeaker(
     fun interrupt() {
         handler.removeCallbacksAndMessages(null)
         queue.interrupt()
+        chime.shutdown()
         tts?.stop()
     }
 
@@ -147,6 +150,7 @@ class SpeechSpeaker(
     fun shutdown() {
         handler.removeCallbacksAndMessages(null)
         queue.reset()
+        chime.shutdown()
         tts?.stop()
         tts?.shutdown()
         tts = null
