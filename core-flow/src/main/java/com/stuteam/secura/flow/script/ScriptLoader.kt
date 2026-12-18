@@ -55,7 +55,7 @@ class ScriptLoader(
             steps = listOf(
                 ScriptStep(1, "这是广告", "这是广告，先别动"),
                 ScriptStep(2, "点右上角小叉", "看右上角，点小叉关掉"),
-                ScriptStep(3, "点不到就按退出", "叉太小，就按下面退出"),
+                ScriptStep(3, "点不到就按退出", "叉太小，可以按退出"),
                 ScriptStep(4, "回到原来页面", "关掉就回到刚才页面")
             ),
             fallback = "广告关不掉，按下面退出就好"
@@ -76,7 +76,7 @@ class ScriptLoader(
                 ScriptStep(3, "先看清要付多少", "想买，先看清楚付多少"),
                 ScriptStep(4, "付钱先问家人", "付钱前先问问家人")
             ),
-            extra = "限时是催人的，不用急"
+            extra = "不用着急"
         )
         map[SceneType.PAYMENT] = SceneScript(
             steps = listOf(
@@ -85,7 +85,7 @@ class ScriptLoader(
                 ScriptStep(3, "按下面退出", "按下面退出这一页"),
                 ScriptStep(4, "找家人确认", "出去后问一下家人")
             ),
-            fallback = "要验证码的地方，先别给",
+            fallback = "要验证码的地方，需要谨慎",
             riskOnly = true
         )
         map[SceneType.SETTINGS] = SceneScript(

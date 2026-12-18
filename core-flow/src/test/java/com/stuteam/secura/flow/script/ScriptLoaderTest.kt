@@ -58,13 +58,13 @@ class ScriptLoaderTest {
 
     @Test
     fun `extra sentence exists for live shopping countdown`() {
-        assertEquals("限时是催人的，不用急", loader.extraOf(SceneType.LIVE_SHOPPING))
+        assertEquals("不用着急", loader.extraOf(SceneType.LIVE_SHOPPING))
         assertNull(loader.extraOf(SceneType.AD))
     }
 
     @Test
     fun `fallback for payment is verification code warning`() {
-        assertEquals("要验证码的地方，先别给", loader.fallbackOf(SceneType.PAYMENT))
+        assertEquals("要验证码的地方，需要谨慎", loader.fallbackOf(SceneType.PAYMENT))
     }
 
     @Test
