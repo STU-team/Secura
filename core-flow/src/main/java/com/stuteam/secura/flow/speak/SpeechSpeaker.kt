@@ -113,6 +113,25 @@ class SpeechSpeaker(
         return count
     }
 
+    /**
+     * 命中唤醒后的短促应答（默认「我在」）。
+     * 打断队列里的旧内容直接应答；引擎不可用时走降级回调。
+     * @return 应答是否入队；false 表示应答句为空或引擎不可用。
+     */
+    fun replyToWake(reply: String? = DEFAULT_WAKE_REPLY): Boolean {
+        val line = reply?.trim().orEmpty()
+        if (line.isEmpty()) return false
+        if (!initialized || !available) {
+            onUnavailable?.invoke()
+            return false
+        }
+        queue.interrupt()
+        val count = queue.enqueue(line)
+        if (count == 0) return false
+        handler.postDelayed({ speakNext() }, SpeechSpeed.START_DELAY_MILLIS)
+        return true
+    }
+
     /** 取队列下一句朗读；静音下不喂给引擎 */
     private fun speakNext() {
         val item = queue.next() ?: return
@@ -142,6 +161,10 @@ class SpeechSpeaker(
     }
 
     fun isMuted(): Boolean = queue.muted
+
+    companion object {
+        private const val DEFAULT_WAKE_REPLY = "我在"
+    }
 
     /** 释放引擎，退出护航时调用 */
     fun shutdown() {

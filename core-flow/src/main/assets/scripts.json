@@ -1,0 +1,73 @@
+{
+  "version": "1.2",
+  "source": "docs/话术库.md 第三节（精简版）",
+  "replies": {
+    "wakeReply": "我在"
+  },
+  "scenes": {
+    "AD": {
+      "riskOnly": false,
+      "fallback": "广告关不掉，按下面退出就好",
+      "extra": null,
+      "steps": [
+        { "index": 1, "displayText": "这是广告", "speakText": "这是广告，先别动" },
+        { "index": 2, "displayText": "点右上角小叉", "speakText": "看右上角，点小叉关掉" },
+        { "index": 3, "displayText": "点不到就按退出", "speakText": "叉太小，可以按退出" },
+        { "index": 4, "displayText": "回到原来页面", "speakText": "关掉就回到刚才页面" }
+      ]
+    },
+    "MINI_GAME": {
+      "riskOnly": false,
+      "fallback": "老弹回这页，按退出，我陪您回桌面",
+      "extra": null,
+      "steps": [
+        { "index": 1, "displayText": "这是小游戏", "speakText": "这是小游戏，不用管" },
+        { "index": 2, "displayText": "按左下角返回", "speakText": "按左下角返回退出" },
+        { "index": 3, "displayText": "看广告就点跳过", "speakText": "跳出广告，点跳过" },
+        { "index": 4, "displayText": "退出不会扣钱", "speakText": "退出去就不会扣钱" }
+      ]
+    },
+    "LIVE_SHOPPING": {
+      "riskOnly": false,
+      "fallback": null,
+      "extra": "不用着急",
+      "steps": [
+        { "index": 1, "displayText": "这是卖东西页面", "speakText": "这是在卖东西，先别急" },
+        { "index": 2, "displayText": "不买就退出", "speakText": "不想买，按下面退出" },
+        { "index": 3, "displayText": "先看清要付多少", "speakText": "想买，先看清楚付多少" },
+        { "index": 4, "displayText": "付钱先问家人", "speakText": "付钱前先问问家人" }
+      ]
+    },
+    "PAYMENT": {
+      "riskOnly": true,
+      "fallback": "要验证码的地方，需要谨慎",
+      "extra": null,
+      "steps": [
+        { "index": 1, "displayText": "先停，会扣钱", "speakText": "停一下，这页会扣钱" },
+        { "index": 2, "displayText": "别输密码别确认", "speakText": "别输密码，也别按确认" },
+        { "index": 3, "displayText": "按下面退出", "speakText": "按下面退出这一页" },
+        { "index": 4, "displayText": "找家人确认", "speakText": "出去后问一下家人" }
+      ]
+    },
+    "SETTINGS": {
+      "riskOnly": false,
+      "fallback": "这一项会清空手机，千万别点",
+      "extra": null,
+      "steps": [
+        { "index": 1, "displayText": "这是手机设置", "speakText": "这是设置，放心看" },
+        { "index": 2, "displayText": "调亮找显示/亮度", "speakText": "想调亮，找显示或亮度" },
+        { "index": 3, "displayText": "连网找无线网络", "speakText": "想连网，找无线网络" },
+        { "index": 4, "displayText": "不懂先别改", "speakText": "看不明白，先退出来问" }
+      ]
+    },
+    "UNKNOWN": {
+      "riskOnly": true,
+      "fallback": null,
+      "extra": null,
+      "steps": [
+        { "index": 1, "displayText": "这页没认出来", "speakText": "这页我没认出来，先别急" },
+        { "index": 2, "displayText": "退出或找家人", "speakText": "按退出，或叫家人来看" }
+      ]
+    }
+  }
+}
