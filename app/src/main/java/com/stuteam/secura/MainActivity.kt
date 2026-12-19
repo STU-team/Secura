@@ -90,7 +90,7 @@ class MainActivity : AppCompatActivity() {
             service.disableSelf()
             refreshWake()
         } else {
-            accessibilityToggle.isChecked = enabled
+            accessibilityToggle.isChecked = false
             openSetting(PermissionType.ACCESSIBILITY)
         }
     }
@@ -120,9 +120,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshStatus() {
         val enabled = PermissionChecker.isGranted(this, PermissionType.ACCESSIBILITY)
-        accessibilityToggle.isChecked = enabled
+        val active = enabled && SecuraAccessibilityService.instance != null
+        accessibilityToggle.isChecked = active
         accessibilityHint.setText(
-            if (enabled) R.string.wake_volume_hint else R.string.home_accessibility_enable_hint
+            when {
+                active -> R.string.wake_volume_hint
+                enabled -> R.string.home_accessibility_disconnected
+                else -> R.string.home_accessibility_enable_hint
+            }
         )
         systemPermissionToggles.forEach { (type, toggle) ->
             toggle.isChecked = PermissionChecker.isGranted(this, type)

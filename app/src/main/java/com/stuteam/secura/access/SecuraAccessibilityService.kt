@@ -1,8 +1,10 @@
 package com.stuteam.secura.access
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -10,12 +12,16 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.stuteam.secura.R
+import com.stuteam.secura.capture.ImagePromotionRecognizer
 import com.stuteam.secura.capture.PageSnapshotCollector
 import com.stuteam.secura.capture.RecognitionRequester
 import com.stuteam.secura.capture.RecognitionResultJson
 import com.stuteam.secura.capture.SnapshotRecognitionRequester
+import com.stuteam.secura.capture.PageSnapshot
+import com.stuteam.secura.capture.toRecognitionSnapshot
 import com.stuteam.secura.flow.GuideState
 import com.stuteam.secura.flow.speak.SpeechSpeaker
+import com.stuteam.secura.recognize.RecognitionResult
 import com.stuteam.secura.recognize.SceneType
 import com.stuteam.secura.guard.GuardController
 import com.stuteam.secura.guide.FallbackOverlayManager
@@ -33,6 +39,14 @@ class SecuraAccessibilityService : AccessibilityService() {
     private var volumeKey: VolumeKeyTrigger? = null
     private var recognizer: RecognitionRequester = SnapshotRecognitionRequester
     private var speaker: SpeechSpeaker? = null
+    private var imageRecognizer: ImagePromotionRecognizer? = null
+    private var imageResult: RecognitionResult? = null
+    private var imagePackage = ""
+    private var imageWindow = -1
+    private var imageGeneration = 0L
+    private var imagePending = false
+    private var imageMisses = 0
+    private var lastImageAttempt = 0L
     private var speechReady = false
     private var pendingRiskSpeech: String? = null
 
@@ -41,6 +55,14 @@ class SecuraAccessibilityService : AccessibilityService() {
     private var lastTurnAt = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var contentRefreshScheduled = false
+    private var guidedAdPackage: String? = null
+    private var adMissingSince: Long? = null
+    private val confirmAdGone = Runnable { if (GuardController.isGuarding) applyTarget() }
+    private val contentRefresh = Runnable {
+        contentRefreshScheduled = false
+        if (GuardController.isGuarding) applyTarget()
+    }
 
     // 进入引导后立刻在当前页找一个可点控件作为高亮目标，识别层接入后换成真实步骤
     private val guardListener = object : GuardController.Listener {
@@ -48,9 +70,15 @@ class SecuraAccessibilityService : AccessibilityService() {
             if (state == GuideState.GUIDING) {
                 fallback?.hide()
                 mainHandler.postDelayed({ applyTarget() }, TARGET_DELAY_MS)
-            } else if (state != GuideState.BLOCKED) {
-                pendingRiskSpeech = null
-                speaker?.interrupt()
+            } else {
+                mainHandler.removeCallbacks(contentRefresh)
+                contentRefreshScheduled = false
+                clearAdTracking()
+                clearImageRecognition()
+                if (state != GuideState.BLOCKED) {
+                    pendingRiskSpeech = null
+                    speaker?.interrupt()
+                }
             }
         }
     }
@@ -77,10 +105,18 @@ class SecuraAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val info = event ?: return
-        if (info.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-
         val pkg = info.packageName?.toString().orEmpty()
         if (pkg.isEmpty() || pkg == packageName || !GuardController.isGuarding) return
+
+        if (info.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            if (!contentRefreshScheduled) {
+                contentRefreshScheduled = true
+                mainHandler.postDelayed(contentRefresh, THROTTLE_MS)
+            }
+            return
+        }
+
+        if (info.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
         // 同一页面的连续事件合并，避免刷屏
         val now = SystemClock.uptimeMillis()
@@ -142,8 +178,33 @@ class SecuraAccessibilityService : AccessibilityService() {
         val pkg = root?.packageName?.toString().orEmpty()
         val environment = screen ?: ScreenEnvironmentReader.read(this)
         val snapshot = PageSnapshotCollector.collect(root, pkg)
-        val result = recognizer.recognize(snapshot, environment)
+        val treeResult = recognizer.recognize(snapshot, environment)
+        if (imagePackage != pkg || imageWindow != root?.windowId) {
+            clearImageRecognition()
+            imagePackage = pkg
+            imageWindow = root?.windowId ?: -1
+        }
+        var result = treeResult
+        if (treeResult?.sceneType == SceneType.UNKNOWN && pkg.isNotBlank() &&
+            pkg != packageName && (guidedAdPackage == null || imageResult != null)
+        ) {
+            val sensitivePrompt = snapshot.nodes.any { node ->
+                listOf("密码", "验证码", "付款", "转账").any { word ->
+                    node.text.contains(word) || node.desc.contains(word)
+                }
+            }
+            if (!sensitivePrompt) {
+                requestImageRecognition(manager, pkg, imageWindow, snapshot)
+                result = imageResult?.let { if (imageMisses > 0) it.copy(steps = emptyList()) else it } ?: treeResult
+            } else if (imageResult != null) {
+                clearImageRecognition()
+                clearAdTracking()
+            }
+        } else if (treeResult?.sceneType != SceneType.UNKNOWN && imageResult != null) {
+            clearImageRecognition()
+        }
         Log.d(TAG, "result " + RecognitionResultJson.of(result))
+        if (guidedAdPackage != null && guidedAdPackage != pkg) clearAdTracking()
         if (result?.blocked == true) {
             speaker?.interrupt()
             pendingRiskSpeech = result.speakText
@@ -154,10 +215,45 @@ class SecuraAccessibilityService : AccessibilityService() {
 
         if (result == null || result.sceneType == SceneType.UNKNOWN) {
             manager.update("", null)
-            manager.updateStatus(getString(R.string.guide_status_unsure))
+            if (result != null && guidedAdPackage == pkg && snapshot.nodes.any { !it.bounds.isEmpty }) {
+                val now = SystemClock.uptimeMillis()
+                val missingSince = adMissingSince
+                if (missingSince == null) {
+                    adMissingSince = now
+                    mainHandler.postDelayed(confirmAdGone, AD_GONE_CONFIRM_MS)
+                } else if (now - missingSince >= AD_GONE_CONFIRM_MS) {
+                    GuardController.exit()
+                    Log.d(TAG, "ad target disappeared; guide exited")
+                    return
+                }
+                manager.updateStatus(getString(R.string.guide_status_ad_checking))
+            } else {
+                adMissingSince = null
+                mainHandler.removeCallbacks(confirmAdGone)
+                manager.updateStatus(getString(
+                    if (imagePending) R.string.guide_status_visual_checking else R.string.guide_status_unsure
+                ))
+            }
             return
         }
 
+        if (result.sceneType == SceneType.AD) {
+            val step = result.steps.firstOrNull()
+            val coordinates = step?.targetRect
+            val target = coordinates?.takeIf { it.size == 4 }?.let {
+                android.graphics.Rect(it[0], it[1], it[2], it[3])
+            }
+            mainHandler.removeCallbacks(confirmAdGone)
+            adMissingSince = null
+            if (target != null && !target.isEmpty) guidedAdPackage = pkg
+            manager.update(step?.hint.orEmpty(), target)
+            manager.updateStatus(
+                if (imageMisses > 0) getString(R.string.guide_status_ad_checking) else result.title
+            )
+            return
+        }
+
+        clearAdTracking()
         val width = environment.widthPx
         val height = environment.heightPx
 
@@ -203,6 +299,78 @@ class SecuraAccessibilityService : AccessibilityService() {
         )
     }
 
+    private fun requestImageRecognition(manager: GuideOverlayManager, pkg: String, windowId: Int, snapshot: PageSnapshot) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || imagePending ||
+            serviceInfo.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT == 0
+        ) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastImageAttempt < IMAGE_INTERVAL_MS) return
+        val hideGuide = lastImageAttempt == 0L
+        lastImageAttempt = now
+        imagePending = true
+        val generation = imageGeneration
+        val previous = imageResult
+        if (hideGuide) manager.setCaptureVisible(false)
+        mainHandler.postDelayed({
+            if (!GuardController.isGuarding || generation != imageGeneration) {
+                imagePending = false
+                manager.setCaptureVisible(true)
+                return@postDelayed
+            }
+            val engine = imageRecognizer ?: ImagePromotionRecognizer(this).also { imageRecognizer = it }
+            engine.capture(
+                previous = previous,
+                structuredNodes = snapshot.toRecognitionSnapshot().nodes,
+                onCaptured = { if (hideGuide) manager.setCaptureVisible(true) },
+                onResult = { outcome ->
+                    imagePending = false
+                    if (!GuardController.isGuarding || generation != imageGeneration ||
+                        rootInActiveWindow?.packageName?.toString() != pkg ||
+                        rootInActiveWindow?.windowId != windowId
+                    ) return@capture
+                    if (outcome.isSuccess) {
+                        val detected = outcome.getOrNull()
+                        if (detected != null) {
+                            imageResult = detected
+                            imageMisses = 0
+                        } else if (imageResult != null && imageMisses == 0) {
+                            // 动画或截图时机可能引起单帧漏读，先隐藏目标，不直接认定广告已消失。
+                            imageMisses = 1
+                            lastImageAttempt = SystemClock.uptimeMillis() - IMAGE_INTERVAL_MS + IMAGE_RECHECK_MS
+                            mainHandler.postDelayed({
+                                if (GuardController.isGuarding && imageGeneration == generation) applyTarget()
+                            }, IMAGE_RECHECK_MS)
+                        } else {
+                            imageResult = null
+                            imageMisses = 0
+                        }
+                        Log.d(TAG, "image recognition: " + RecognitionResultJson.of(detected))
+                    } else {
+                        if (imageResult != null) clearAdTracking()
+                        imageResult = null
+                        imageMisses = 0
+                        Log.d(TAG, "image recognition unavailable")
+                    }
+                    applyTarget()
+                }
+            )
+        }, if (hideGuide) IMAGE_CAPTURE_DELAY_MS else 0L)
+    }
+
+    private fun clearImageRecognition() {
+        imageGeneration++
+        imageResult = null
+        imageMisses = 0
+        lastImageAttempt = 0L
+        overlay?.setCaptureVisible(true)
+    }
+
+    private fun clearAdTracking() {
+        guidedAdPackage = null
+        adMissingSince = null
+        mainHandler.removeCallbacks(confirmAdGone)
+    }
+
     private fun speakPendingRisk() {
         if (!speechReady || GuardController.state != GuideState.BLOCKED) return
         val text = pendingRiskSpeech ?: return
@@ -212,6 +380,12 @@ class SecuraAccessibilityService : AccessibilityService() {
 
     private fun release() {
         mainHandler.removeCallbacksAndMessages(null)
+        contentRefreshScheduled = false
+        clearAdTracking()
+        clearImageRecognition()
+        imagePending = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) imageRecognizer?.close()
+        imageRecognizer = null
         pendingRiskSpeech = null
         speechReady = false
         speaker?.shutdown()
@@ -233,6 +407,10 @@ class SecuraAccessibilityService : AccessibilityService() {
         private const val TAG = "Secura"
         private const val THROTTLE_MS = 300L
         private const val TARGET_DELAY_MS = 260L
+        private const val AD_GONE_CONFIRM_MS = 450L
+        private const val IMAGE_INTERVAL_MS = 2200L
+        private const val IMAGE_CAPTURE_DELAY_MS = 100L
+        private const val IMAGE_RECHECK_MS = 750L
 
         @Volatile
         var instance: SecuraAccessibilityService? = null
