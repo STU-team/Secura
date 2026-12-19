@@ -10,7 +10,9 @@ data class PageNode(
     val desc: String,
     val className: String,
     val clickable: Boolean,
-    val bounds: Rect
+    val bounds: Rect,
+    val resourceId: String = "",
+    val parentResourceId: String = ""
 ) {
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -19,6 +21,8 @@ data class PageNode(
         put("c", className)
         put("k", clickable)
         put("r", intArrayOf(bounds.left, bounds.top, bounds.right, bounds.bottom).toJson())
+        put("id", resourceId)
+        put("parentId", parentResourceId)
     }
 }
 

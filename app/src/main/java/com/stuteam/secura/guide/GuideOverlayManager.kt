@@ -88,6 +88,13 @@ class GuideOverlayManager(
     }
 
     /** 顶部状态条文字，认出这一页之前和之后都靠它说明现在在做什么 */
+    /** 截图瞬间不把 Secura 自身遮罩和文字写入识别输入。 */
+    fun setCaptureVisible(visible: Boolean) {
+        val alpha = if (visible) 1f else 0f
+        view?.alpha = alpha
+        exitView?.alpha = alpha
+    }
+
     fun updateStatus(status: String) {
         view?.setStatus(status)
     }
@@ -162,7 +169,8 @@ class GuideOverlayManager(
         val environment = screen
         overlay.setSafeArea(
             environment?.statusBarHeightPx ?: 0,
-            environment?.navBarHeightPx ?: 0
+            environment?.navBarHeightPx ?: 0,
+            environment?.heightPx ?: 0
         )
     }
 }
