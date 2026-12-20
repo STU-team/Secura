@@ -7,8 +7,10 @@ import android.os.Build
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.util.Log
 import android.widget.Button
 import com.stuteam.secura.R
 import com.stuteam.secura.flow.GuideState
@@ -30,6 +32,10 @@ class GuideOverlayManager(
     // 退出按钮单独一个窗口，尺寸只占按钮本身，页面其它位置照样能点
     private var exitView: View? = null
     private var exitParams: WindowManager.LayoutParams? = null
+
+    // 灰度区不可点：高亮洞外挂四块透明阻挡窗，洞内留空让点击落到真实控件
+    private val blockers = mutableListOf<View>()
+    private val blockerParams = mutableListOf<WindowManager.LayoutParams>()
 
     private var lastHint = ""
     private var lastTarget: Rect? = null
@@ -54,6 +60,7 @@ class GuideOverlayManager(
         if (existing != null) {
             existing.setStep(target, hint)
             showExit()
+            syncBlockers()
             return
         }
 
@@ -62,7 +69,7 @@ class GuideOverlayManager(
         overlay.setStatus(context.getString(R.string.guide_status_checking))
         overlay.setStep(target, hint)
 
-        // 不接收触摸，老人仍然能点到下面的真实按钮
+        // 遮罩本身不接收触摸，灰度区的拦截交给下面的阻挡窗，高亮洞内点击直接落到真实控件
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -79,17 +86,24 @@ class GuideOverlayManager(
         try {
             windowManager.addView(overlay, lp)
         } catch (e: Exception) {
+            Log.w(TAG, "guide overlay add failed", e)
             return
         }
         view = overlay
         params = lp
+        overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            overlay.post { syncBlockers() }
+        }
+        addBlockers()
         showExit()
+        syncBlockers()
     }
 
     fun update(hint: String, target: Rect?) {
         lastHint = hint
         lastTarget = target
         view?.setStep(target, hint)
+        syncBlockers()
     }
 
     /** 顶部状态条文字，认出这一页之前和之后都靠它说明现在在做什么 */
@@ -120,10 +134,12 @@ class GuideOverlayManager(
             lp.y = topMargin
             runCatching { windowManager.updateViewLayout(button, lp) }
         }
+        syncBlockers()
     }
 
     fun hide() {
         val overlay = view ?: return
+        removeBlockers()
         runCatching { windowManager.removeView(overlay) }
         view = null
         params = null
@@ -192,4 +208,81 @@ class GuideOverlayManager(
             environment?.heightPx ?: 0
         )
     }
+
+    private fun addBlockers() {
+        if (blockers.isNotEmpty()) return
+        repeat(4) {
+            val blocker = TouchBlockerView(context)
+            val lp = WindowManager.LayoutParams(
+                1,
+                1,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            )
+            lp.gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            runCatching { windowManager.addView(blocker, lp) }
+                .onSuccess {
+                    blockers.add(blocker)
+                    blockerParams.add(lp)
+                }
+                .onFailure { Log.w(TAG, "touch blocker add failed", it) }
+        }
+    }
+
+    private fun syncBlockers() {
+        val overlay = view ?: return
+        if (blockers.isEmpty()) return
+        if (overlay.width <= 0 || overlay.height <= 0) {
+            overlay.post { if (view === overlay) syncBlockers() }
+            return
+        }
+        val location = IntArray(2)
+        overlay.getLocationOnScreen(location)
+        val regions = GuideTouchRegions.split(overlay.contentInWindow(), overlay.holeInWindow())
+        blockers.forEachIndexed { index, blocker ->
+            val region = regions.getOrElse(index) { Rect() }
+            val lp = blockerParams[index]
+            if (region.isEmpty) {
+                lp.width = 1
+                lp.height = 1
+                lp.x = location[0] - 2
+                lp.y = location[1] - 2
+            } else {
+                lp.width = region.width()
+                lp.height = region.height()
+                lp.x = location[0] + region.left
+                lp.y = location[1] + region.top
+            }
+            runCatching { windowManager.updateViewLayout(blocker, lp) }
+                .onFailure { Log.w(TAG, "touch blocker update failed", it) }
+        }
+    }
+
+    private fun removeBlockers() {
+        blockers.forEach { runCatching { windowManager.removeView(it) } }
+        blockers.clear()
+        blockerParams.clear()
+    }
+
+    private companion object {
+        const val TAG = "Secura"
+    }
+}
+
+/** 只吞掉落在灰度区域的触摸，不做任何响应，避免误触下面的控件 */
+private class TouchBlockerView(context: Context) : View(context) {
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        isFocusable = false
+        isClickable = false
+        isSoundEffectsEnabled = false
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean = true
 }
