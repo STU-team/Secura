@@ -27,35 +27,53 @@ class KeywordWakeEngine(private val context: Context) {
     @Volatile
     private var running = false
 
+    @Volatile
+    private var generation = 0
+
     fun start(onHit: () -> Unit) {
         if (running) return
-        val config = KeywordSpotterConfig(
-            FeatureConfig(SAMPLE_RATE, FEATURE_DIM, 0f),
-            modelConfig(),
-            MAX_ACTIVE_PATHS,
-            KEYWORDS_ASSET,
-            KEYWORD_SCORE,
-            KEYWORD_THRESHOLD,
-            TRAILING_BLANKS
-        )
-        spotter = runCatching { KeywordSpotter(context.assets, config) }.getOrElse {
-            Log.w(TAG, "关键词模型加载失败 " + it.message)
-            return
-        }
         running = true
-        worker = Thread({ loop(onHit) }, "secura-kws").also {
+        val gen = ++generation
+        // 模型加载放到工作线程，避免在服务主线程初始化时卡住界面
+        worker = Thread({
+            val created = runCatching { KeywordSpotter(context.assets, config()) }.getOrElse {
+                Log.w(TAG, "关键词模型加载失败 " + it.message)
+                if (generation == gen) running = false
+                return@Thread
+            }
+            if (!running || generation != gen) {
+                created.release()
+                return@Thread
+            }
+            spotter = created
+            try {
+                loop(created, onHit)
+            } finally {
+                runCatching { created.release() }
+                if (spotter === created) spotter = null
+                if (generation == gen) running = false
+            }
+        }, "secura-kws").also {
             it.isDaemon = true
             it.start()
         }
     }
 
     fun stop() {
+        generation++
         running = false
         releaseRecord()
-        spotter?.release()
-        spotter = null
-        worker = null
     }
+
+    private fun config(): KeywordSpotterConfig = KeywordSpotterConfig(
+        FeatureConfig(SAMPLE_RATE, FEATURE_DIM, 0f),
+        modelConfig(),
+        MAX_ACTIVE_PATHS,
+        KEYWORDS_ASSET,
+        KEYWORD_SCORE,
+        KEYWORD_THRESHOLD,
+        TRAILING_BLANKS
+    )
 
     private fun modelConfig(): OnlineModelConfig {
         val config = OnlineModelConfig()
@@ -71,7 +89,7 @@ class KeywordWakeEngine(private val context: Context) {
         return config
     }
 
-    private fun loop(onHit: () -> Unit) {
+    private fun loop(spotter: KeywordSpotter, onHit: () -> Unit) {
         val minBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -92,13 +110,6 @@ class KeywordWakeEngine(private val context: Context) {
                 .build()
         }.getOrElse {
             Log.w(TAG, "麦克风打开失败 " + it.message)
-            running = false
-            return
-        }
-        val spotter = this.spotter
-        if (spotter == null) {
-            recorder.release()
-            running = false
             return
         }
 
@@ -107,7 +118,6 @@ class KeywordWakeEngine(private val context: Context) {
             Log.w(TAG, "麦克风启动失败 " + it.message)
             recorder.release()
             record = null
-            running = false
             return
         }
 
@@ -134,9 +144,6 @@ class KeywordWakeEngine(private val context: Context) {
         } finally {
             runCatching { stream.release() }
             releaseRecord()
-            if (running) running = false
-            spotter.release()
-            if (this.spotter === spotter) this.spotter = null
         }
     }
 
