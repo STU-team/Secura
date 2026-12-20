@@ -73,27 +73,41 @@ class GuideOverlayView(context: Context) : View(context) {
     private var offsetY = 0
     private var safeTop = 0
     private var safeBottom = 0
+    private var screenHeight = 0
 
     private val padding = 20f * density
     private val holeRadius = 16f * density
 
     fun setStep(target: Rect?, hint: String) {
+        val valid = target != null && target.width() > 0 && target.height() > 0
+        if (hintText == hint && hasTarget == valid && (!valid || screenTarget == target)) return
         hintText = hint
-        hasTarget = target != null && target.width() > 0 && target.height() > 0
+        hasTarget = valid
         if (hasTarget && target != null) screenTarget.set(target) else screenTarget.setEmpty()
         invalidate()
     }
 
     /** 顶部状态条，告诉老人它已经在看当前页面了 */
     fun setStatus(text: String) {
+        if (statusText == text) return
         statusText = text
         invalidate()
     }
 
-    fun setSafeArea(topInset: Int, bottomInset: Int) {
+    fun setSafeArea(topInset: Int, bottomInset: Int, fullScreenHeight: Int) {
         safeTop = topInset
         safeBottom = bottomInset
+        screenHeight = fullScreenHeight
         invalidate()
+    }
+
+    private fun localTopInset(): Int = (safeTop - offsetY).coerceIn(0, height)
+
+    private fun localBottomInset(): Int {
+        val alreadyExcluded = if (screenHeight > 0) {
+            (screenHeight - offsetY - height).coerceAtLeast(0)
+        } else 0
+        return (safeBottom - alreadyExcluded).coerceIn(0, height)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -119,8 +133,8 @@ class GuideOverlayView(context: Context) : View(context) {
                 mapped,
                 width.toInt(),
                 height.toInt(),
-                safeTop,
-                safeBottom
+                localTopInset(),
+                localBottomInset()
             )
             if (hasHole) {
                 hole.set(
@@ -154,7 +168,7 @@ class GuideOverlayView(context: Context) : View(context) {
         val barHeight = statusPaint.textSize + verticalPadding * 2
         statusHeight = barHeight
         val left = (width - barWidth) / 2f
-        val top = safeTop + 10f * density
+        val top = localTopInset() + 10f * density
         val bar = RectF(left, top, left + barWidth, top + barHeight)
         canvas.drawRoundRect(bar, barHeight / 2f, barHeight / 2f, statusBgPaint)
         val baseline = top + verticalPadding + statusPaint.textSize * 0.8f
@@ -181,14 +195,15 @@ class GuideOverlayView(context: Context) : View(context) {
         val bubbleHeight = layout.height + padding * 1.6f
 
         // 有状态条时提示气泡往下让开，避免两条压在一起
-        val limitTop = safeTop + sideMargin + statusHeight + 10f * density
-        val limitBottom = height - safeBottom - sideMargin
+        val limitTop = localTopInset() + sideMargin + statusHeight + 10f * density
+        val limitBottom = height - localBottomInset() - sideMargin
 
         var top = if (hasHole) hole.bottom + sideMargin else height / 2f
         if (hasHole && top + bubbleHeight > limitBottom) top = hole.top - sideMargin - bubbleHeight
         top = top.coerceIn(limitTop, (limitBottom - bubbleHeight).coerceAtLeast(limitTop))
 
-        val left = ((width - bubbleWidth) / 2f)
+        val centerX = if (hasHole) hole.centerX() else width / 2f
+        val left = (centerX - bubbleWidth / 2f)
             .coerceIn(sideMargin, (width - bubbleWidth - sideMargin).coerceAtLeast(sideMargin))
         val bubble = RectF(left, top, left + bubbleWidth, top + bubbleHeight)
         canvas.drawRoundRect(bubble, 22f * density, 22f * density, bubblePaint)

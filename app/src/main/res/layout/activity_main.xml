@@ -6,36 +6,33 @@
     android:orientation="vertical">
 
     <ScrollView
+        android:id="@+id/homeScroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true"
-        android:scrollbars="none">
+        android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="22dp"
-            android:paddingTop="64dp"
-            android:paddingEnd="22dp"
-            android:paddingBottom="20dp">
+            android:paddingStart="20dp"
+            android:paddingTop="20dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="16dp">
 
-            <!-- 报头居中 -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:letterSpacing="-0.01"
                 android:text="@string/app_name"
                 android:textColor="@color/text_primary"
-                android:textSize="34sp"
+                android:textSize="30sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:letterSpacing="0.22"
                 android:text="@string/app_subtitle"
@@ -43,107 +40,77 @@
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
-            <include
-                android:id="@+id/rowOverlay"
-                layout="@layout/item_permission"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="66dp" />
-
-            <include
-                android:id="@+id/rowAccessibility"
-                layout="@layout/item_permission"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp" />
-
-            <include
-                android:id="@+id/rowNotification"
-                layout="@layout/item_permission"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp" />
-
-            <!-- 唤起卡：图标 + 标题 + 状态，只留一个主按钮 -->
             <LinearLayout
+                style="@style/Widget.Secura.HomeSwitchRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:background="@drawable/bg_card_warm"
-                android:elevation="10dp"
-                android:orientation="vertical"
-                android:paddingStart="22dp"
-                android:paddingTop="20dp"
-                android:paddingEnd="22dp"
-                android:paddingBottom="22dp">
+                android:layout_marginTop="14dp">
 
-                <LinearLayout
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/accessibilityToggle"
+                    style="@style/Widget.Secura.HomeSwitch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:text="@string/permission_accessibility_name" />
 
-                    <ImageView
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
-                        android:contentDescription="@string/wake_voice_title"
-                        android:src="@drawable/ic_mic"
-                        android:tint="@color/brand_deep" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:layout_weight="1"
-                        android:text="@string/wake_voice_title"
-                        android:textColor="@color/text_primary"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/voiceStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:background="@drawable/badge_neutral"
-                        android:text="@string/wake_voice_status"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                </LinearLayout>
-
-                <Button
-                    android:id="@+id/voiceToggle"
+                <TextView
+                    android:id="@+id/accessibilityHint"
+                    style="@style/TextAppearance.Secura.HomeSwitchHint"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
-                    android:layout_marginTop="18dp"
-                    android:background="@drawable/btn_primary"
-                    android:stateListAnimator="@null"
-                    android:text="@string/wake_voice_start"
-                    android:textColor="@color/btn_primary_text"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
-
+                    android:layout_height="wrap_content"
+                    android:text="@string/home_accessibility_enable_hint" />
             </LinearLayout>
 
-            <!-- 内容不满一屏时，把乘法说明压到页面底部 -->
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <TextView
-                android:id="@+id/volumeHint"
+            <LinearLayout
+                style="@style/Widget.Secura.HomeSwitchRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:text="@string/wake_volume_hint"
-                android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
+                android:layout_marginTop="8dp">
 
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/voiceToggle"
+                    style="@style/Widget.Secura.HomeSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/home_voice_toggle" />
+
+                <TextView
+                    android:id="@+id/voiceStatus"
+                    style="@style/TextAppearance.Secura.HomeSwitchHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/wake_need_accessibility" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/Widget.Secura.HomeSwitchRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp">
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/overlayToggle"
+                    style="@style/Widget.Secura.HomeSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/home_overlay_toggle" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/Widget.Secura.HomeSwitchRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp">
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/notificationToggle"
+                    style="@style/Widget.Secura.HomeSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/permission_notification_name" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
     <include layout="@layout/view_bottom_nav" />
-
 </LinearLayout>

@@ -1,55 +1,117 @@
 package com.stuteam.secura.capture
 
 import android.graphics.Rect
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
+import com.stuteam.secura.BuildConfig
 
-/** 遍历当前窗口节点，只保留有文字或有描述的节点，避免一次抓全树 */
+/** 采集文本、描述和有资源 ID 的可点击控件，保留纯图片按钮的结构信息。 */
 object PageSnapshotCollector {
 
-    private const val MAX_NODES = 200
-    private const val MAX_DEPTH = 8
+    private const val MAX_TEXT_NODES = 200
+    private const val MAX_STRUCTURAL_NODES = 100
+    private const val MAX_DEPTH = 32
+    private const val MAX_VISITED_NODES = 2500
 
     fun collect(root: AccessibilityNodeInfo?, packageName: String): PageSnapshot {
         if (root == null) return PageSnapshot(packageName, emptyList())
 
         val nodes = mutableListOf<PageNode>()
-        walk(root, 0, false, nodes)
-        return PageSnapshot(packageName, nodes)
+        val structuralNodes = mutableListOf<PageNode>()
+        walk(root, 0, false, nodes, structuralNodes, MAX_VISITED_NODES, 0, "")
+        return PageSnapshot(packageName, nodes + structuralNodes)
     }
 
     private fun walk(
         node: AccessibilityNodeInfo,
         depth: Int,
         insideClickable: Boolean,
-        out: MutableList<PageNode>
-    ) {
-        if (out.size >= MAX_NODES || depth > MAX_DEPTH) return
+        out: MutableList<PageNode>,
+        structuralNodes: MutableList<PageNode>,
+        remaining: Int,
+        offsetY: Int,
+        parentResourceId: String
+    ): Int {
+        if (depth > MAX_DEPTH || remaining <= 0 ||
+            (out.size >= MAX_TEXT_NODES && structuralNodes.size >= MAX_STRUCTURAL_NODES)
+        ) return remaining
+        var budget = remaining - 1
 
-        val text = node.text?.toString().orEmpty()
-        val desc = node.contentDescription?.toString().orEmpty()
         val isPassword = node.isPassword
+        val isEditable = node.isEditable
+        val text = if (!isPassword && !isEditable) node.text?.toString().orEmpty() else ""
+        val desc = when {
+            isPassword -> ""
+            isEditable -> node.hintText?.toString().orEmpty()
+            else -> node.contentDescription?.toString().orEmpty()
+        }
         // 整行条目常常只有外层可点、文字在子节点上，把父层的可点状态带下来
         val clickableHere = insideClickable || node.isClickable
 
-        if ((text.isNotEmpty() || desc.isNotEmpty()) && !isPassword) {
+        val resourceId = node.viewIdResourceName.orEmpty()
+        val hasText = text.isNotEmpty() || desc.isNotEmpty()
+        val hasStructuralControl = node.isVisibleToUser && node.isClickable &&
+            resourceId.isNotEmpty() && !isEditable
+        val destination = when {
+            isPassword -> null
+            hasText && out.size < MAX_TEXT_NODES -> out
+            hasStructuralControl && structuralNodes.size < MAX_STRUCTURAL_NODES -> structuralNodes
+            else -> null
+        }
+        if (destination != null) {
             val bounds = Rect()
             node.getBoundsInScreen(bounds)
-            out.add(
+            bounds.offset(0, offsetY)
+            destination.add(
                 PageNode(
                     text = text,
                     desc = desc,
                     className = node.className?.toString().orEmpty(),
                     clickable = clickableHere,
                     bounds = bounds,
-                    packageName = node.packageName?.toString().orEmpty()
+                    packageName = node.packageName?.toString().orEmpty(),
+                    resourceId = resourceId,
+                    parentResourceId = parentResourceId
                 )
             )
         }
 
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
-            walk(child, depth + 1, clickableHere, out)
-            if (out.size >= MAX_NODES) return
+            val childOffset = offsetY + webViewOffsetY(node, child)
+            budget = walk(child, depth + 1, clickableHere, out, structuralNodes, budget, childOffset, resourceId)
+            if (budget <= 0 ||
+                (out.size >= MAX_TEXT_NODES && structuralNodes.size >= MAX_STRUCTURAL_NODES)
+            ) break
+        }
+        return budget
+    }
+
+    /**
+     * realme/ColorOS 内置浏览器的 KKWebView 可能将自身顶部偏移重复加到虚拟 WebView
+     * 及其子节点坐标上。仅在已验证的包装类、边界形状和重复偏移特征同时成立时纠正。
+     */
+    private fun webViewOffsetY(parent: AccessibilityNodeInfo, child: AccessibilityNodeInfo): Int {
+        if (parent.packageName?.toString() != "com.heytap.browser" ||
+            child.className?.toString() != "android.webkit.WebView"
+        ) return 0
+
+        val container = Rect()
+        val webView = Rect()
+        parent.getBoundsInScreen(container)
+        child.getBoundsInScreen(webView)
+        if (BuildConfig.DEBUG) {
+            Log.d("Secura", "browser webview parent=${parent.className} container=$container webview=$webView")
+        }
+        if (parent.className?.toString() != "com.heytap.webview.kernel.KKWebView") return 0
+        val sameWidth = container.left == webView.left && container.right == webView.right
+        val duplicatedOffset = container.top > 0 && webView.top - container.top == container.top
+        val correctedBottom = webView.bottom - container.top
+        val fitsContainer = correctedBottom <= container.bottom && correctedBottom > container.top
+        return if (sameWidth && duplicatedOffset && fitsContainer && !webView.isEmpty) {
+            -container.top
+        } else {
+            0
         }
     }
 }

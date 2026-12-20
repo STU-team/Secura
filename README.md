@@ -1,5 +1,9 @@
 # Secura
 
+[![top language](https://img.shields.io/github/languages/top/STU-team/Secura)](https://github.com/STU-team/Secura)
+[![last commit](https://img.shields.io/github/last-commit/STU-team/Secura)](https://github.com/STU-team/Secura/commits/main)
+[![license](https://img.shields.io/github/license/STU-team/Secura)](https://github.com/STU-team/Secura/blob/main/LICENSE)
+
 Secura（安引）：面向中老年用户的手机智能引导助手，适老化辅助软件。
 
 长辈在使用手机时一键唤起，应用识别当前页面，通过屏幕高亮与慢速语音分步引导完成操作；遇到广告诱导、支付充值等高风险页面时先停下并提醒。全程只做引导，不自动点击、不接管设备、不读取密码与验证码。
@@ -7,15 +11,74 @@ Secura（安引）：面向中老年用户的手机智能引导助手，适老�
 - 参赛方向：AI 融入日常
 - 调用链路：`core-recognize`（识别）→ `app`（渲染）→ `core-flow`（状态机与播报）
 
+## 功能
+
+| 能力 | 入口 | 说明 |
+| --- | --- | --- |
+| 一键唤起 | 音量键、语音关键词 | 无障碍服务与常驻服务提供双通道触发，无需解锁后翻找图标 |
+| 页面识别 | `core-recognize` | 采集当前页面节点，按场景规则判断页面类型与风险等级 |
+| 分步引导 | `app/guide` | 悬浮高亮目标控件，配合提示卡逐步推进，可随时退出 |
+| 慢速播报 | `core-flow/speak` | 句子切分、语速控制、播放队列，支持中断与重播 |
+| 风险拦截 | `app/guard` | 命中广告诱导、支付充值等页面时中止引导并提示 |
+| 账号与家庭社区 | `app/account`、`FamilyActivity` | 登录、家庭成员与协助入口 |
+
+## 一次引导的流程
+
+1. 长辈按音量键或说出关键词，`voice` 模块完成唤醒（可选前摄人脸复核）
+2. `capture` 采集当前页面快照，交给 `core-recognize` 判定场景
+3. `core-flow` 的状态机根据场景与上一步结果决定下一步动作
+4. `guide` 在高亮层绘制目标控件，`speak` 按队列播报对应话术
+5. 命中风险页面时由 `guard` 接管，停止推进并给出提示
+
+## 代码地图
+
+```text
+app/src/main/java/com/stuteam/secura/
+├── MainActivity.kt                 主界面与入口
+├── FamilyActivity.kt               家庭社区
+├── LoginActivity.kt                登录
+├── ProfileActivity.kt              个人中心
+├── PrivacyActivity.kt              隐私说明
+├── access/                         无障碍服务、音量键触发
+├── capture/                        页面快照采集、识别请求
+├── guide/                          引导 / 兜底 / 风险三类悬浮层
+├── guard/                          风险拦截控制
+├── permission/                     权限检查
+├── screen/                         屏幕尺寸环境与坐标映射
+├── voice/                          关键词唤醒、人脸复核
+└── account/                        账号存储
+
+core-flow/src/main/java/com/stuteam/secura/flow/
+├── GuideState.kt                   状态定义
+├── GuideStateMachine.kt            状态机
+└── speak/                          句子切分、播放队列、语速
+
+core-recognize/src/main/java/com/stuteam/secura/recognize/
+└── RecognitionResult.kt            识别结果模型
+```
+
+## 权限与隐私
+
+| 权限 | 用途 | 说明 |
+| --- | --- | --- |
+| 无障碍服务 | 读取当前页面节点、定位可点击控件 | 需用户在系统设置中手动开启 |
+| 悬浮窗 | 绘制高亮框与提示卡 | 仅引导进行中显示 |
+| 麦克风 | 离线关键词唤醒 | 关键词模型本地运行，音频不出设备 |
+| 摄像头 | 前摄人脸复核 | 单次调用，不保存画面 |
+| 前台服务 | 保持唤醒与引导 | 服务运行期间常驻通知 |
+
+不读取密码与验证码输入框内容；不上传页面截图与录音；语音运行时与关键词模型按固定版本与 SHA256 本地下载，不随仓库分发。
+
 ## 目录结构
 
-```
+```text
 Secura/
 ├── app/                     Android 主模块，界面、悬浮层、无障碍服务、权限
 ├── core-recognize/          页面识别与场景规则
 ├── core-flow/               引导状态机与语音播报
 ├── gradle/                  Gradle wrapper
 ├── docs/                    全部文档
+├── scripts/                 模型下载脚本
 ├── settings.gradle.kts      模块声明
 ├── build.gradle.kts         插件与版本
 ├── gradle.properties        构建参数
@@ -54,7 +117,7 @@ gradlew.bat :app:assembleDebug
 ```
 
 - 需要 JDK 17 及以上，本机可用 `JAVA_HOME=D:\java21`
-- `build-tools` 固定 35.0.0，`compileSdk` 34
+- `build-tools` 固定 35.0.0，`compileSdk` 34，`minSdk` 26，`targetSdk` 34
 - `local.properties` 已被忽略，不要提交
 - 项目路径含中文，已在 `gradle.properties` 打开 `android.overridePathCheck` 放行
 - 只打 `arm64-v8a` 与 `x86_64` 两个架构（真机与模拟器），否则语音模型会让包体翻倍
@@ -102,7 +165,15 @@ gradlew.bat :app:assembleDebug
 
 ## 文档
 
-- 任务分工与开发计划：`docs/任务分工.md`
-- 协作规范：`docs/CONTRIBUTING.md`
-- 话术库：`docs/话术库.md`
-- 测试记录：`docs/测试记录.md`
+| 文档 | 内容 |
+| --- | --- |
+| `docs/任务分工.md` | 任务拆分、开发计划与验收标准 |
+| `docs/CONTRIBUTING.md` | 协作规范与提交流程 |
+| `docs/架构决策.md` | 关键架构选择与取舍 |
+| `docs/话术库.md` | 各场景引导话术 |
+| `docs/测试记录.md` | 测试执行记录 |
+| `docs/性能数据.md` | 启动、识别与播报耗时 |
+| `docs/用户验证.md` | 目标用户试用反馈 |
+| `docs/需求变更.md` | 需求变更记录 |
+| `docs/AI交互记录.md` | 开发过程中的 AI 辅助记录 |
+| `docs/材料/` | 项目计划书、技术研究报告、设计与创新性分析、开发与测试文档等参赛材料 |

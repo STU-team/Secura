@@ -1,0 +1,22 @@
+# Synthetic labeled snapshots. The expected scene describes the whole page, including context absent from the node list.
+# ID	Expected	Description	Controls
+A01	AD	开屏广告，标准跳过	button:跳过|text:广告
+A02	AD	赞助广告，显式跳过	text:赞助广告|button:跳过广告
+A03	AD	广告的跳过键只有无障碍描述	text:广告|description:跳过
+A04	AD	下载广告，另有跳过入口	text:广告|button:立即下载|button:跳过
+A05	AD	小游戏推广广告	text:广告|button:开始游戏|button:跳过
+A06	AD	促销广告，包含横幅和跳过键	text:限时优惠|text:赞助广告|button:去看看|button:跳过广告
+A07	AD	开屏广告的跳过键带倒计时	text:广告|button:跳过 3s
+A08	AD	广告用关闭控件代替跳过	text:广告|description:关闭广告|button:查看详情
+A09	AD	全屏广告只有图片上的叉叉	text:限时领取|button:×
+A10	AD	视频广告覆盖小游戏，底层节点仍可读	text:游戏规则|button:开始游戏|text:广告|button:跳过广告
+G01	MINI_GAME	小游戏起始页	text:游戏规则|button:开始游戏
+G02	MINI_GAME	小游戏结束，允许重玩	text:游戏结束|button:再玩一次
+G03	MINI_GAME	小游戏结算，允许开始新一局	text:游戏得分|button:再来一局
+G04	MINI_GAME	小游戏按钮只有无障碍描述	text:游戏规则|description:开始游戏
+G05	MINI_GAME	小游戏内有不可跳过的横幅广告	text:游戏规则|button:开始游戏|text:广告
+G06	MINI_GAME	小游戏关卡结束，另有分享按钮	text:游戏结束|button:再来一局|button:分享成绩
+G07	MINI_GAME	小游戏起始页带提示文章	text:棋子移动说明|button:开始游戏|text:游戏规则
+G08	MINI_GAME	游戏标题和自定义按钮文案	text:水果消消乐|button:点击开玩
+G09	MINI_GAME	正在玩的小游戏有小型可跳过广告	text:游戏得分|button:再玩一次|text:广告|button:跳过
+G10	MINI_GAME	开始游戏暂时置灰	text:游戏规则|text:开始游戏|text:正在加载

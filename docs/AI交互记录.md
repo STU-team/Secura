@@ -17,3 +17,7 @@
 | 2026-12-16 | A | 豆包 | 实现悬浮按钮与音量键唤起 | 需可拖动吸边、长按 0.5 秒、任意界面可用 | FloatingEntryView 与 VolumeKeyTrigger 初版 | 修改后采用 | 增加音量恢复，改自绘避免新增图片资源 |
 | 2026-12-16 | A | 豆包 | 实现引导层渲染 | 遮罩挖洞、圈选、提示条不超两行 | GuideOverlayView 初版 | 修改后采用 | 补安全区取交集，提示条超出底部时翻到上方 |
 | 2026-12-16 | A | 豆包 | 整理 Android Studio 启动报错 | 报错截图与进程信息 | 锁冲突定位与处理步骤 | 直接采用 | 无 |
+| 2026-12-17 | C | 豆包 | 实现 C-3 语音播报模块 | 按分工 C-3：默认 0.8 倍速可调 0.6–1.0、长句断句、0.3 秒起播延迟、打断/重播/静音、无引擎降级；纯 Kotlin 层可单测 | SpeechSpeed、SentenceSplitter、SpeakQueue、SpeechSpeaker 与 22 个单测 | 修改后采用 | 起播延迟改为主线程 Handler 延迟喂句；修正静音状态迁移；补全队列重播与单测；以 main 表格格式追加本条 |
+| 2026-12-18 | C | 豆包 | 实现 C-4 话术资源化与加载 | 六个场景话术落结构化资源，按场景+步骤索引加载，缺项兜底不崩溃，支持占位符插值 | SceneScript、ScriptLoader、ScriptInterpolator、AssetScriptLoader、scripts.json 与 11 个单测 | 修改后采用 | 未新增第三方 JSON 库，解析用 Android 内置 org.json；内置纯 Kotlin 表作为 JSON 解析失败的回退；补越界与缺失占位符用例 |
+| 2026-12-18 | C | 豆包 | 话术精简与播报前提示音 | 六场景播报句压到短句口语、一句 ≤16 字；提示音缓和不惊吓，用 ToneGenerator；每句前响，两句间隔 ≤5 秒则不响 | ChimeGate（间隔规则，可单测）、ChimePlayer（ToneGenerator 短音）、SpeechSpeaker 接入、话术双数据源同步精简，新增 5 个 ChimeGate 用例并更新话术断言 | 修改后采用 | const val 移入 companion object；提示音走通知声道、音量 60、180ms；≤5s 阈值与规则抽离到纯 Kotlin 层，绑定层只发声 |
+| 2026-12-18 | C | 豆包 | 停用提示音并补唤醒应答句 | 撤销播报前提示音接入（代码保留备用）；唤醒词改「小安小安」；C 侧先备好命中唤醒后的应答句「我在」，进入引导前播报 | ReplyScript/ReplyLoader（纯 Kotlin 应答句表，可单测）、AssetScriptLoader 解析 replies 段回退内置表、SpeechSpeaker.replyToWake() 应答接口、keywords.txt 换词，新增 3 个 ReplyLoader 用例 | 修改后采用 | 提示音类与单测保留但 SpeechSpeaker 不再调用；应答句与场景话术分离成独立 ReplyLoader；JSON replies 段缺失时回退内置表；唤醒词换词后的命中率留待真机验证，A 的服务编排（应答后再 enter）本轮未接 |

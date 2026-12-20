@@ -12,7 +12,9 @@ data class PageNode(
     val clickable: Boolean,
     val bounds: Rect,
     // 部件自己的包名可能和当前窗口不同，挑目标时要能排除
-    val packageName: String = ""
+    val packageName: String = "",
+    val resourceId: String = "",
+    val parentResourceId: String = ""
 ) {
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -22,6 +24,8 @@ data class PageNode(
         put("k", clickable)
         put("r", intArrayOf(bounds.left, bounds.top, bounds.right, bounds.bottom).toJson())
         put("p", packageName)
+        put("id", resourceId)
+        put("parentId", parentResourceId)
     }
 }
 

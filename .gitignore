@@ -39,3 +39,6 @@ google-services.json
 app/libs/*.aar
 app/src/main/assets/kws/*.onnx
 app/src/main/assets/kws/tokens.txt
+
+# 本地分工备忘（docs/任务分工.md 为仓库内副本）
+/任务分工.md

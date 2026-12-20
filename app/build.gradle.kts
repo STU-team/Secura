@@ -51,4 +51,5 @@ dependencies {
     // 语音唤醒：关键词检测用 sherpa-onnx 本地推理，前摄复核用 ML Kit 人脸检测
     implementation(files("libs/sherpa-onnx.aar"))
     implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
 }
