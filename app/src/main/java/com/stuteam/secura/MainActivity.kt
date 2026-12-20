@@ -1,6 +1,7 @@
 package com.stuteam.secura
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -8,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
@@ -123,6 +125,22 @@ class MainActivity : AppCompatActivity() {
             // 已开启就不再占一块灰色按钮，靠右侧徽标表达状态
             button.visibility = if (granted) View.GONE else View.VISIBLE
         }
+        refreshVolumeHint()
+    }
+
+    /**
+     * ColorOS 一类的定制系统会拒绝带按键过滤的无障碍服务，此时音量键拿不到事件，
+     * 提示语不能还挂在那里，否则等于对用户承诺一个不存在的入口。
+     */
+    private fun refreshVolumeHint() {
+        val manager = getSystemService(AccessibilityManager::class.java)
+        val supported = manager?.getInstalledAccessibilityServiceList()
+            ?.any {
+                it.resolveInfo.serviceInfo.packageName == packageName &&
+                    (it.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0
+            } ?: false
+        findViewById<View>(R.id.volumeHint).visibility =
+            if (supported) View.VISIBLE else View.GONE
     }
 
     private fun refreshWake() {

@@ -6,7 +6,7 @@
     <string name="section_permission">开启设置</string>
     <string name="section_wake">唤起方式</string>
     <string name="section_debug">开发自检</string>
-    <string name="wake_ready_hint">设置好就可以退出，随时喊一声或按音量键。</string>
+    <string name="wake_ready_hint">设置好就可以退出，随时喊一声。</string>
 
     <string name="permission_overlay_name">显示在其他应用上层</string>
 
