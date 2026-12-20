@@ -16,7 +16,12 @@
         android:name="android.hardware.microphone"
         android:required="false" />
 
-    <queries>
+<queries>
+        <!-- Android 11 起包可见性受限，不声明就查不到桌面，判断桌面会失效 -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
@@ -24,7 +29,9 @@
 
     <application
         android:allowBackup="false"
-        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/launcher_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Secura">
 

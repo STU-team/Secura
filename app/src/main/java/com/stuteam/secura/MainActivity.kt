@@ -1,6 +1,7 @@
 package com.stuteam.secura
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -124,7 +125,8 @@ class MainActivity : AppCompatActivity() {
         accessibilityToggle.isChecked = active
         accessibilityHint.setText(
             when {
-                active -> R.string.wake_volume_hint
+                // ColorOS 11 会拦截申请按键过滤的无障碍服务，已去掉音量键唤起，不再提示
+                active -> R.string.home_accessibility_active
                 enabled -> R.string.home_accessibility_disconnected
                 else -> R.string.home_accessibility_enable_hint
             }

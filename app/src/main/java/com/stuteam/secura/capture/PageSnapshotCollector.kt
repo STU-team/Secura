@@ -69,6 +69,7 @@ object PageSnapshotCollector {
                     className = node.className?.toString().orEmpty(),
                     clickable = clickableHere,
                     bounds = bounds,
+                    packageName = node.packageName?.toString().orEmpty(),
                     resourceId = resourceId,
                     parentResourceId = parentResourceId
                 )

@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Secura</string>
+    <string name="launcher_name">安引</string>
     <string name="app_subtitle">安 引</string>
     <string name="section_permission">开启设置</string>
     <string name="section_wake">唤起方式</string>
     <string name="section_debug">开发自检</string>
-    <string name="wake_ready_hint">设置好就可以退出，随时喊一声或按音量键。</string>
+    <string name="wake_ready_hint">设置好就可以退出，随时喊一声。</string>
 
     <string name="permission_overlay_name">显示在其他应用上层</string>
 
@@ -23,7 +24,7 @@
 
     <string name="wake_title">唤起方式</string>
     <string name="wake_volume_hint">长按音量减键也能唤起</string>
-    <string name="wake_voice_title">喊一声 安引</string>
+    <string name="wake_voice_title">喊一声 小安小安</string>
     <string name="wake_voice_desc">麦克风与摄像头同时确认</string>
     <string name="wake_voice_status">未开</string>
     <string name="wake_need_accessibility">先开无障碍</string>
@@ -34,14 +35,14 @@
     <string name="wake_voice_stop">关掉语音唤醒</string>
     <string name="wake_voice_listening">正在听</string>
     <string name="wake_voice_off">已关掉</string>
-    <string name="wake_voice_need_mic">先允许麦克风，才能听到你喊安引</string>
+    <string name="wake_voice_need_mic">先允许麦克风，才能听到你喊小安小安</string>
     <string name="wake_voice_need_camera">先允许前摄，才能在听到之后看你有没有在说</string>
     <string name="wake_voice_failed">语音唤醒没能启动，请重试一次</string>
-    <string name="wake_debug_hit">调试：模拟喊到 安引</string>
+    <string name="wake_debug_hit">调试：模拟喊到 小安小安</string>
     <string name="wake_channel_name">语音唤醒</string>
     <string name="wake_channel_desc">麦克风听关键词时显示，关掉后停止</string>
     <string name="wake_running_title">Secura 正在听</string>
-    <string name="wake_running_text">喊一声 安引 就会醒，关掉服务即停止录音</string>
+    <string name="wake_running_text">喊一声 小安小安 就会醒，关掉服务即停止录音</string>
 
     <string name="guide_demo_hint">这里会圈出要点的按钮</string>
     <string name="guide_status_checking">正在看这一页</string>
@@ -70,7 +71,7 @@
     <string name="privacy_title">隐私说明</string>
     <string name="privacy_subtitle">读什么，不读什么</string>
     <string name="privacy_read_title">会读的</string>
-    <string name="privacy_read_body">当前屏幕上的文字与按钮位置，用来判断这是哪一类页面；护航中控件信息不足时，在本机内存中处理屏幕图像，完成后立即释放；当前应用的包名；屏幕尺寸、状态栏与导航栏高度，用来把高亮画在正确的位置。语音唤醒开着时，麦克风只用来听有没有喊 安引；听到之后前摄开一秒钟，只看有没有人脸、嘴部有没有动。</string>
+    <string name="privacy_read_body">当前屏幕上的文字与按钮位置，用来判断这是哪一类页面；护航中控件信息不足时，在本机内存中处理屏幕图像，完成后立即释放；当前应用的包名；屏幕尺寸、状态栏与导航栏高度，用来把高亮画在正确的位置。语音唤醒开着时，麦克风只用来听有没有喊 小安小安；听到之后前摄开一秒钟，只看有没有人脸、嘴部有没有动。</string>
     <string name="privacy_not_read_title">不读的</string>
     <string name="privacy_not_read_body">密码与验证码输入框里的内容，采集时会直接跳过；聊天记录、相册、通讯录；位置。麦克风不录音存档，前摄不拍照存图，看清有没有人之后就关掉。</string>
     <string name="privacy_local_title">怎么处理</string>
@@ -137,8 +138,9 @@
     <string name="role_child">子女</string>
     <string name="home_accessibility_enable_hint">开启时前往系统设置授权</string>
     <string name="home_accessibility_disconnected">服务未连接，请重新开启无障碍</string>
+    <string name="home_accessibility_active">无障碍服务已开启</string>
     <string name="home_voice_toggle">语音唤醒</string>
-    <string name="home_voice_hint">喊一声「安引」开启引导</string>
+    <string name="home_voice_hint">喊一声小安小安，开启引导</string>
     <string name="home_system_permissions_hint">点按开关，前往系统设置更改</string>
     <string name="home_overlay_toggle">悬浮窗</string>
     <string name="home_switch_on">开</string>

@@ -34,6 +34,11 @@ class GuideOverlayManager(
     private var lastHint = ""
     private var lastTarget: Rect? = null
 
+    private val density = context.resources.displayMetrics.density
+    // 与顶部状态条同一条带子，右侧留同样宽的边
+    private val sideMargin = (16 * density).toInt()
+    private val topMargin = (8 * density).toInt()
+
     init {
         GuardController.addListener(this)
     }
@@ -102,9 +107,19 @@ class GuideOverlayManager(
     /** 旋转、分屏或状态栏变化后重新取安全区，正在显示的引导同步刷新 */
     fun updateScreen(environment: ScreenEnvironment) {
         screen = environment
-        val existing = view ?: return
-        applySafeArea(existing)
-        existing.setStep(lastTarget, lastHint)
+        val existing = view
+        if (existing != null) {
+            applySafeArea(existing)
+            existing.setStep(lastTarget, lastHint)
+        }
+        // 退出按钮跟着挪，横屏后不会停在屏幕外
+        val button = exitView
+        val lp = exitParams
+        if (button != null && lp != null) {
+            lp.x = (environment.widthPx - button.width - sideMargin).coerceAtLeast(0)
+            lp.y = topMargin
+            runCatching { windowManager.updateViewLayout(button, lp) }
+        }
     }
 
     fun hide() {
@@ -137,6 +152,7 @@ class GuideOverlayManager(
             GuardController.exit()
         }
 
+        // 放在顶部右侧，跟状态条同一行：键盘弹出时不会压到键盘上，也不跟系统三键抢位置
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -144,10 +160,7 @@ class GuideOverlayManager(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         )
-        lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        // 按导航栏高度让位，手势导航和三个按键都不会压住
-        val bottomInset = (screen?.navBarHeightPx ?: 0) + (24 * context.resources.displayMetrics.density).toInt()
-        lp.y = bottomInset
+        lp.gravity = Gravity.TOP or Gravity.START
 
         try {
             windowManager.addView(button, lp)
@@ -156,6 +169,12 @@ class GuideOverlayManager(
         }
         exitView = button
         exitParams = lp
+
+        // 加进窗口后才有真实宽度，这时再按屏幕宽度对齐到右边；纵向与状态条同高
+        val width = screen?.widthPx ?: context.resources.displayMetrics.widthPixels
+        lp.x = (width - button.width - sideMargin).coerceAtLeast(0)
+        lp.y = topMargin
+        runCatching { windowManager.updateViewLayout(button, lp) }
     }
 
     private fun hideExit() {
