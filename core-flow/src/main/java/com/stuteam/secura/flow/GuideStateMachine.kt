@@ -43,7 +43,8 @@ data class StateChange(
  * 点击是否算完成由 C-2 判定后回传，语音播报由 C-3 订阅状态变更。
  */
 class GuideStateMachine(
-    private val listener: (StateChange) -> Unit = {}
+    private val listener: (StateChange) -> Unit = {},
+    private val completion: StepCompletionTracker = StepCompletionTracker()
 ) {
     /** 当前状态，初始为空闲 */
     var state: GuideState = GuideState.IDLE
@@ -62,6 +63,12 @@ class GuideStateMachine(
     /** 最近一次识别结果，供退出清理与 C-5 风险分支读取 */
     var lastResult: RecognitionResult? = null
         private set
+
+    /** 当前步骤连续失败次数（C-2），由点击回传更新 */
+    val failures: Int get() = completion.failures
+
+    /** 当前步是否已触发兜底话术（C-2） */
+    val fallbackTriggered: Boolean get() = completion.shouldFallback()
 
     /**
      * 唤起护航并加载识别结果。
@@ -119,6 +126,31 @@ class GuideStateMachine(
         if (state != GuideState.WAITING_ACTION) {
             return TransitionFailure.IllegalTransition(state, GuideState.GUIDING)
         }
+        return advance()
+    }
+
+    /**
+     * 回传一次用户点击坐标（C-2）。
+     *
+     * 点中当前目标：推进下一步或结束；点错/无关区域：停留当前步并累计失败；
+     * 无目标矩形：不参与判定。返回本次判定结论，供上层决定是否播兜底话术。
+     */
+    fun reportTap(tap: TapPoint): StepVerdict {
+        val guarding = state == GuideState.GUIDING || state == GuideState.WAITING_ACTION
+        val verdict = completion.evaluate(currentStep, tap, guarding)
+        when (verdict) {
+            is StepVerdict.Completed -> advance()
+            is StepVerdict.NoTarget,
+            is StepVerdict.Ignored,
+            is StepVerdict.Retry,
+            StepVerdict.NotGuarding -> Unit
+        }
+        return verdict
+    }
+
+    /** 推进到下一步；已是末步则结束。调用前须处于等待/引导态。 */
+    private fun advance(): TransitionFailure? {
+        completion.resetForNextStep()
         return if (stepIndex + 1 < steps.size) {
             nextStep()
         } else {
@@ -151,6 +183,7 @@ class GuideStateMachine(
         stepIndex = -1
         currentStep = null
         lastResult = null
+        completion.reset()
         transitionTo(GuideState.IDLE)
     }
 

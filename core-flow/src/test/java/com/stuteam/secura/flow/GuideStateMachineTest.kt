@@ -25,7 +25,7 @@ class GuideStateMachineTest {
     )
 
     private fun sampleSteps() = listOf(
-        GuideStep(index = 1, hint = "点右上角小叉", targetRect = intArrayOf(1, 2, 3, 4)),
+        GuideStep(index = 1, hint = "点右上角小叉", targetRect = intArrayOf(100, 200, 200, 300)),
         GuideStep(index = 2, hint = "按下面退出", targetRect = null)
     )
 
@@ -80,5 +80,42 @@ class GuideStateMachineTest {
         assertEquals(GuideState.IDLE, machine.state)
         assertNull(machine.currentStep)
         assertNull(machine.lastResult)
+    }
+
+    @Test
+    fun `tap on target advances to next step`() {
+        val machine = GuideStateMachine()
+        machine.start(result(steps = sampleSteps()))
+        machine.nextStep()
+
+        // 第一步目标矩形 [100,200,200,300]，点在框内
+        val verdict = machine.reportTap(TapPoint(150, 250))
+        assertTrue(verdict is StepVerdict.Completed)
+        assertEquals("按下面退出", machine.currentStep?.hint)
+    }
+
+    @Test
+    fun `tap outside stays on current step`() {
+        val machine = GuideStateMachine()
+        machine.start(result(steps = sampleSteps()))
+        machine.nextStep()
+
+        val verdict = machine.reportTap(TapPoint(800, 900))
+        assertTrue(verdict is StepVerdict.Ignored)
+        assertEquals("点右上角小叉", machine.currentStep?.hint)
+    }
+
+    @Test
+    fun `two missed taps trigger fallback without advancing`() {
+        val machine = GuideStateMachine()
+        machine.start(result(steps = sampleSteps()))
+        machine.nextStep()
+
+        machine.reportTap(TapPoint(240, 250))
+        val second = machine.reportTap(TapPoint(245, 250))
+        assertTrue(second is StepVerdict.Retry)
+        assertTrue(machine.fallbackTriggered)
+        // 仍停留在第一步，未推进
+        assertEquals("点右上角小叉", machine.currentStep?.hint)
     }
 }
