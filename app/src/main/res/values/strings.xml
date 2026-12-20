@@ -138,6 +138,7 @@
     <string name="role_child">子女</string>
     <string name="home_accessibility_enable_hint">开启时前往系统设置授权</string>
     <string name="home_accessibility_disconnected">服务未连接，请重新开启无障碍</string>
+    <string name="home_accessibility_active">无障碍服务已开启</string>
     <string name="home_voice_toggle">语音唤醒</string>
     <string name="home_voice_hint">喊一声小安小安，开启引导</string>
     <string name="home_system_permissions_hint">点按开关，前往系统设置更改</string>
