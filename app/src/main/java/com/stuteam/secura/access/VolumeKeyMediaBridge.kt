@@ -8,12 +8,14 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.stuteam.secura.voice.WakeTrace
 
 /**
  * 不依赖无障碍按键过滤的音量键通道：注册远程音量会话接管音量键。
- * 系统会先后回调 ADJUST_LOWER 和 ADJUST_SAME（松开），据此区分短按和长按：
- * 短按照常调音量，按住音量减键满 0.5 秒触发引导；音量加键照常调大音量。
- * ColorOS 11 不允许无障碍服务申请按键过滤，这样在无障碍开关能正常开启的前提下也能用音量键唤起。
+ * 注意必须设置 MediaSession.Callback，否则 Android 11 的 dispatchAdjustVolume
+ * 只会投递到回调 Handler，VolumeProvider 收不到 onAdjustVolume。
+ * 系统回调 ADJUST_LOWER(-1) 后开始计时，按住满 0.5 秒触发引导；
+ * 松开时回调 ADJUST_SAME(0)，没满 0.5 秒则按普通短按照常调音量。
  */
 class VolumeKeyMediaBridge(
     private val context: Context,
@@ -35,6 +37,7 @@ class VolumeKeyMediaBridge(
         context.getSystemService(AudioManager::class.java)?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 50
     ) {
         override fun onSetVolumeTo(volume: Int) {
+            WakeTrace.log(context, "remote volume set=$volume")
             context.getSystemService(AudioManager::class.java)?.setStreamVolume(
                 AudioManager.STREAM_MUSIC,
                 volume.coerceIn(0, 100),
@@ -43,6 +46,7 @@ class VolumeKeyMediaBridge(
         }
 
         override fun onAdjustVolume(direction: Int) {
+            WakeTrace.log(context, "remote volume dir=$direction pressed=$pressed fired=$fired dt=" + (System.currentTimeMillis() - downAt))
             when (direction) {
                 AudioManager.ADJUST_LOWER -> onVolumeDown()
                 AudioManager.ADJUST_RAISE -> adjust(AudioManager.ADJUST_RAISE)
@@ -53,6 +57,9 @@ class VolumeKeyMediaBridge(
     }
 
     init {
+        // Android 11 起音量键回调会先投递到 MediaSession.Callback 的 Handler，
+        // 没有设置 Callback 时 VolumeProvider 不会被调用
+        session.setCallback(object : MediaSession.Callback() {})
         session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS)
         session.setPlaybackToRemote(provider)
         session.setPlaybackState(
@@ -62,6 +69,7 @@ class VolumeKeyMediaBridge(
                 .build()
         )
         session.isActive = true
+        WakeTrace.log(context, "remote volume bridge init active=" + session.isActive)
     }
 
     private fun onVolumeDown() {
@@ -92,7 +100,7 @@ class VolumeKeyMediaBridge(
     private fun fireLongPress() {
         if (fired || !pressed) return
         fired = true
-        Log.d(TAG, "volume long press wake")
+        WakeTrace.log(context, "volume long press wake")
         trigger.onLongPress()
     }
 

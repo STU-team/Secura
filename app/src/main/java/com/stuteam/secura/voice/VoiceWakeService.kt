@@ -48,7 +48,7 @@ class VoiceWakeService : Service() {
 
     private fun triggerGuide() {
         if (!listening || GuardController.isGuarding) return
-        Log.d(TAG, "通知栏唤起，直接进入引导")
+        WakeTrace.log(this, "通知栏唤起，直接进入引导")
         GuardController.enter(GuardController.Trigger.VOICE_WAKE)
     }
 
@@ -71,19 +71,15 @@ class VoiceWakeService : Service() {
 
     private fun onKeywordHit() {
         if (!listening || dialogPending) return
-        dialogPending = true
-        Log.d(TAG, "关键词命中，开始前摄复核")
-        // 前摄只开这一小会儿，看到人说话才唤起
-        FaceGate.verify(this) { passed ->
-            dialogPending = false
-            if (passed && listening) {
-                Log.d(TAG, "复核通过，进入引导")
-                GuardController.enter(GuardController.Trigger.VOICE_WAKE)
-            } else {
-                Log.d(TAG, "复核未通过，继续听")
-            }
+        if (GuardController.isGuarding) {
             main.postDelayed({ listen() }, RELISTEN_DELAY_MS)
+            return
         }
+        dialogPending = true
+        WakeTrace.log(this, "关键词命中，直接进入引导")
+        GuardController.enter(GuardController.Trigger.VOICE_WAKE)
+        dialogPending = false
+        main.postDelayed({ listen() }, RELISTEN_DELAY_MS)
     }
 
     private fun createChannel() {
