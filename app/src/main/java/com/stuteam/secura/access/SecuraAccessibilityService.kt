@@ -27,7 +27,6 @@ import com.stuteam.secura.recognize.SceneType
 import com.stuteam.secura.guard.GuardController
 import com.stuteam.secura.guide.FallbackOverlayManager
 import com.stuteam.secura.guide.GuideOverlayManager
-import com.stuteam.secura.guide.QuickTriggerOverlay
 import com.stuteam.secura.guide.RiskOverlayManager
 import com.stuteam.secura.screen.ScreenEnvironment
 import com.stuteam.secura.screen.ScreenEnvironmentReader
@@ -36,10 +35,10 @@ import com.stuteam.secura.screen.ScreenEnvironmentReader
 class SecuraAccessibilityService : AccessibilityService() {
 
     private var overlay: GuideOverlayManager? = null
-    private var quickTrigger: QuickTriggerOverlay? = null
     private var risk: RiskOverlayManager? = null
     private var fallback: FallbackOverlayManager? = null
     private var volumeKey: VolumeKeyTrigger? = null
+    private var volumeBridge: VolumeKeyMediaBridge? = null
     private var recognizer: RecognitionRequester = SnapshotRecognitionRequester
     private var speaker: SpeechSpeaker? = null
     private var imageRecognizer: ImagePromotionRecognizer? = null
@@ -96,10 +95,9 @@ class SecuraAccessibilityService : AccessibilityService() {
         instance = this
         screen = ScreenEnvironmentReader.read(this)
         overlay = GuideOverlayManager(this, screen)
-        quickTrigger = QuickTriggerOverlay(this, screen).also { it.attach() }
         risk = RiskOverlayManager(this)
         fallback = FallbackOverlayManager(this)
-        volumeKey = VolumeKeyTrigger(this)
+        volumeKey = VolumeKeyTrigger(this).also { volumeBridge = VolumeKeyMediaBridge(this, it) }
         val riskSpeaker = SpeechSpeaker(this)
         speaker = riskSpeaker
         riskSpeaker.init { result ->
@@ -137,7 +135,6 @@ class SecuraAccessibilityService : AccessibilityService() {
         screen = current
         overlay?.update("", null)
         overlay?.updateScreen(current)
-        quickTrigger?.updateScreen(current)
         applyTarget()
     }
 
@@ -146,7 +143,6 @@ class SecuraAccessibilityService : AccessibilityService() {
         val current = ScreenEnvironmentReader.read(this)
         screen = current
         overlay?.updateScreen(current)
-        quickTrigger?.updateScreen(current)
         Log.d(TAG, "screen-changed " + current.toJson())
     }
 
@@ -472,8 +468,8 @@ class SecuraAccessibilityService : AccessibilityService() {
         risk = null
         overlay?.release()
         overlay = null
-        quickTrigger?.release()
-        quickTrigger = null
+        volumeBridge?.release()
+        volumeBridge = null
         volumeKey = null
         recognizer = SnapshotRecognitionRequester
         // 系统重绑时新实例可能先连上、旧实例后销毁，别把新实例的引用清掉

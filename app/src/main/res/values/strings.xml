@@ -23,7 +23,7 @@
     <string name="accessibility_service_desc">识别当前页面上的文字与按钮位置，用于给出操作引导。护航中图片识别在设备内存中进行。不读取密码与验证码。</string>
 
     <string name="wake_title">唤起方式</string>
-    <string name="wake_volume_hint">点屏幕右侧的安引悬浮球也能唤起</string>
+    <string name="wake_volume_hint">长按音量减键也能唤起</string>
     <string name="wake_voice_title">喊一声 小安小安</string>
     <string name="wake_voice_desc">支持普通话和粤语，麦克风与摄像头同时确认</string>
     <string name="wake_voice_status">未开</string>
