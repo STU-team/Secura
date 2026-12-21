@@ -60,6 +60,7 @@ class GuideOverlayManager(
         if (existing != null) {
             existing.setStep(target, hint)
             showExit()
+            positionExit(target)
             syncBlockers()
             return
         }
@@ -103,6 +104,7 @@ class GuideOverlayManager(
         lastHint = hint
         lastTarget = target
         view?.setStep(target, hint)
+        positionExit(target)
         syncBlockers()
     }
 
@@ -126,14 +128,8 @@ class GuideOverlayManager(
             applySafeArea(existing)
             existing.setStep(lastTarget, lastHint)
         }
-        // 退出按钮跟着挪，横屏后不会停在屏幕外
-        val button = exitView
-        val lp = exitParams
-        if (button != null && lp != null) {
-            lp.x = (environment.widthPx - button.width - sideMargin).coerceAtLeast(0)
-            lp.y = topMargin
-            runCatching { windowManager.updateViewLayout(button, lp) }
-        }
+        // 退出按钮跟着挪，横屏后不会停在屏幕外，也不会挡住当前高亮目标
+        positionExit(lastTarget)
         syncBlockers()
     }
 
@@ -186,11 +182,44 @@ class GuideOverlayManager(
         exitView = button
         exitParams = lp
 
-        // 加进窗口后才有真实宽度，这时再按屏幕宽度对齐到右边；纵向与状态条同高
-        val width = screen?.widthPx ?: context.resources.displayMetrics.widthPixels
-        lp.x = (width - button.width - sideMargin).coerceAtLeast(0)
-        lp.y = topMargin
+        // 加进窗口后才有真实宽度，按当前高亮目标选不遮挡的位置
+        button.post { positionExit(lastTarget) }
+    }
+
+    /** 默认贴顶部右侧，若当前高亮目标在右上角则让到左上或底部，避免挡用户点真实按钮 */
+    private fun positionExit(target: Rect?) {
+        val button = exitView ?: return
+        val lp = exitParams ?: return
+        val width = button.width.takeIf { it > 0 } ?: button.measuredWidth
+        val height = button.height.takeIf { it > 0 } ?: button.measuredHeight
+        if (width <= 0 || height <= 0) {
+            button.post { positionExit(lastTarget) }
+            return
+        }
+        val screenWidth = screen?.widthPx ?: context.resources.displayMetrics.widthPixels
+        val screenHeight = screen?.heightPx ?: context.resources.displayMetrics.heightPixels
+        val navBar = screen?.navBarHeightPx ?: 0
+        val rightX = (screenWidth - width - sideMargin).coerceAtLeast(0)
+        val leftX = sideMargin
+        val bottomY = (screenHeight - navBar - height - topMargin).coerceAtLeast(topMargin)
+        val candidates = listOf(
+            rightX to topMargin,
+            leftX to topMargin,
+            rightX to bottomY,
+            leftX to bottomY
+        )
+        val margin = (8 * density).toInt()
+        val avoid = target?.let {
+            Rect(it.left - margin, it.top - margin, it.right + margin, it.bottom + margin)
+        }
+        val chosen = candidates.firstOrNull { (x, y) ->
+            avoid == null || !Rect.intersects(avoid, Rect(x, y, x + width, y + height))
+        } ?: candidates.first()
+        if (lp.x == chosen.first && lp.y == chosen.second) return
+        lp.x = chosen.first
+        lp.y = chosen.second
         runCatching { windowManager.updateViewLayout(button, lp) }
+            .onFailure { Log.w(TAG, "exit button reposition failed", it) }
     }
 
     private fun hideExit() {

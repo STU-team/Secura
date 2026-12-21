@@ -131,6 +131,20 @@ class ContentExitScenarioTest {
     }
 
     @Test
+    fun instantMiniGamePackageRecognizesGamePage() {
+        val result = recognize(
+            "com.nearme.instant.platform",
+            listOf(
+                node("五子棋", false, 280, 360, 440, 440),
+                node("开始游戏", true, 160, 840, 560, 940)
+            )
+        )
+        assertEquals(SceneType.MINI_GAME, result.sceneType)
+        assertEquals("按下面返回键退出游戏", result.steps.single().hint)
+        assertNull(result.steps.single().targetRect)
+    }
+
+    @Test
     fun effectShootingPagePrefersBackOverCloseControl() {
         val result = recognize(
             "com.example.shortvideo",

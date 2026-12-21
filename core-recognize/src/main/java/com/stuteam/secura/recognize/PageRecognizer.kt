@@ -15,7 +15,8 @@ object PageRecognizer {
     private val playLabels = setOf("开始游戏", "再玩一次", "再来一局")
     private val informalPlayLabels = setOf("点击开玩", "立即开玩")
     private val loadingLabels = setOf("正在加载", "游戏加载中")
-    private val gameTitle = Regex("""\p{IsHan}{0,8}(?:消消乐|连连看|贪吃蛇)""")
+    private val gameTitle = Regex("""\p{IsHan}{0,8}(?:消消乐|连连看|贪吃蛇|五子棋|围棋|象棋|斗地主|麻将|跳一跳)""")
+    private val miniGamePackage = Regex("""instant\.platform|quickgame|mini[_-]?game""", RegexOption.IGNORE_CASE)
 
     private val gameHelpLabels = setOf("游戏说明", "玩法说明")
     private val englishPlay = Regex("New Game|Play Again|Restart Game", RegexOption.IGNORE_CASE)
@@ -122,7 +123,7 @@ object PageRecognizer {
             if (nodes.any { it.hasLabel(settingsLabels) }) SceneType.SETTINGS else SceneType.UNKNOWN
         } else {
             val ad = matchesAdvertisement(snapshot)
-            val miniGame = matchesMiniGame(nodes)
+            val miniGame = matchesMiniGame(snapshot)
             val liveShopping = matchesLiveShopping(nodes)
             val liveStream = !liveShopping && matchesLiveStream(nodes)
             val cameraShooting = !liveShopping && !liveStream && matchesCameraShooting(snapshot)
@@ -509,7 +510,9 @@ object PageRecognizer {
 
     private fun ScreenRect.hasArea(): Boolean = right > left && bottom > top
 
-    private fun matchesMiniGame(nodes: List<PageNode>): Boolean {
+    private fun matchesMiniGame(snapshot: PageSnapshot): Boolean {
+        val nodes = snapshot.nodes
+        if (miniGamePackage.containsMatchIn(snapshot.packageName)) return true
         val hasGameLabel = nodes.any { it.hasLabel(gameLabels) }
         val hasClickablePlay = nodes.any { it.clickable && it.hasLabel(playLabels) }
         val isLoadingGame = nodes.any { it.hasLabel(loadingLabels) } &&
