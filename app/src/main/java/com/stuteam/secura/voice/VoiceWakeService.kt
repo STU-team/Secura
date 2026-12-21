@@ -39,7 +39,17 @@ class VoiceWakeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_TRIGGER) {
+            triggerGuide()
+            return START_STICKY
+        }
         return START_STICKY
+    }
+
+    private fun triggerGuide() {
+        if (!listening || GuardController.isGuarding) return
+        Log.d(TAG, "通知栏唤起，直接进入引导")
+        GuardController.enter(GuardController.Trigger.VOICE_WAKE)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -104,11 +114,22 @@ class VoiceWakeService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val trigger = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, VoiceWakeService::class.java).setAction(ACTION_TRIGGER),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return builder
             .setContentTitle(getString(R.string.wake_running_title))
             .setContentText(getString(R.string.wake_running_text))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(open)
+            .addAction(
+                android.R.drawable.ic_media_play,
+                getString(R.string.wake_action_trigger),
+                trigger
+            )
             .setOngoing(true)
             .build()
     }
@@ -118,6 +139,7 @@ class VoiceWakeService : Service() {
         private const val CHANNEL_ID = "secura_wake"
         private const val NOTIFICATION_ID = 2001
         private const val ACTION_STOP = "com.stuteam.secura.voice.STOP"
+        private const val ACTION_TRIGGER = "com.stuteam.secura.voice.TRIGGER"
         private const val RELISTEN_DELAY_MS = 1500L
 
         @Volatile

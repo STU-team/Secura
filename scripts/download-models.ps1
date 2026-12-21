@@ -1,4 +1,4 @@
-# 下载语音唤醒依赖：sherpa-onnx 运行时（AAR）与中文关键词模型
+# 下载语音唤醒依赖：sherpa-onnx 运行时、中文关键词模型与多方言离线识别模型
 # 用法：powershell -ExecutionPolicy Bypass -File scripts\download-models.ps1
 # 国内直连 GitHub 很慢时用镜像：-Proxy https://gh-proxy.com/
 
@@ -23,6 +23,12 @@ $kws = @{
     Sha256 = "68447F4FBC67E70EEE3A93961F36E81E98F47AEF73CE7E7CA00885C6CD3616A6"
 }
 
+$asr = @{
+    Name   = "sensevoice-int8.tar.bz2"
+    Url    = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2"
+    Sha256 = "7D1EFA2138A65B0B488DF37F8B89E3D91A60676E416F515B952358D83DFD347E"
+}
+
 function Get-File($item) {
     $target = Join-Path $cache $item.Name
     if (Test-Path $target) {
@@ -41,6 +47,7 @@ function Get-File($item) {
 
 $aarPath = Get-File $aar
 $kwsPath = Get-File $kws
+$asrPath = Get-File $asr
 
 $libs = Join-Path $root "app\libs"
 New-Item -ItemType Directory -Force -Path $libs | Out-Null
@@ -59,4 +66,16 @@ Copy-Item (Join-Path $modelDir "decoder-epoch-13-avg-2-chunk-16-left-64.onnx") (
 Copy-Item (Join-Path $modelDir "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx") (Join-Path $assets "joiner.int8.onnx") -Force
 Copy-Item (Join-Path $modelDir "tokens.txt") (Join-Path $assets "tokens.txt") -Force
 
-Write-Host "完成：AAR 已放 app\libs，模型已放 app\src\main\assets\kws"
+$asrExtract = Join-Path $cache "asr"
+if (Test-Path $asrExtract) { Remove-Item $asrExtract -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $asrExtract | Out-Null
+tar -xjf $asrPath -C $asrExtract
+
+$asrModelDir = Join-Path $asrExtract "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17"
+$asrAssets = Join-Path $root "app\src\main\assets\asr"
+New-Item -ItemType Directory -Force -Path $asrAssets | Out-Null
+Copy-Item (Join-Path $asrModelDir "model.int8.onnx") (Join-Path $asrAssets "model.int8.onnx") -Force
+Copy-Item (Join-Path $asrModelDir "tokens.txt") (Join-Path $asrAssets "tokens.txt") -Force
+Copy-Item (Join-Path $asrModelDir "LICENSE") (Join-Path $asrAssets "LICENSE") -Force
+
+Write-Host "完成：AAR 已放 app\libs，模型已放 app\src\main\assets\kws 与 app\src\main\assets\asr"

@@ -10,8 +10,13 @@ import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import kotlin.math.abs
 
 /**
  * 麦克风侧的关键词检测，只在语音唤醒开启期间占用麦克风。
@@ -21,6 +26,7 @@ class KeywordWakeEngine(private val context: Context) {
 
     private val main = Handler(Looper.getMainLooper())
     private var spotter: KeywordSpotter? = null
+    private var recognizer: OfflineRecognizer? = null
     private var record: AudioRecord? = null
     private var worker: Thread? = null
 
@@ -46,11 +52,21 @@ class KeywordWakeEngine(private val context: Context) {
                 return@Thread
             }
             spotter = created
+            // 多方言模型体积大，加载失败时退回纯普通话关键词，不影响基础唤醒
+            val asr = loadAsr()
+            if (!running || generation != gen) {
+                created.release()
+                asr?.release()
+                return@Thread
+            }
+            recognizer = asr
             try {
-                loop(created, onHit)
+                loop(created, asr, onHit)
             } finally {
                 runCatching { created.release() }
+                runCatching { asr?.release() }
                 if (spotter === created) spotter = null
+                if (recognizer === asr) recognizer = null
                 if (generation == gen) running = false
             }
         }, "secura-kws").also {
@@ -89,7 +105,28 @@ class KeywordWakeEngine(private val context: Context) {
         return config
     }
 
-    private fun loop(spotter: KeywordSpotter, onHit: () -> Unit) {
+    private fun loadAsr(): OfflineRecognizer? = runCatching {
+        val config = OfflineRecognizerConfig(
+            featConfig = FeatureConfig(SAMPLE_RATE, FEATURE_DIM, 0f),
+            modelConfig = OfflineModelConfig(
+                senseVoice = OfflineSenseVoiceModelConfig(
+                    model = ASR_MODEL,
+                    language = ASR_LANGUAGE,
+                    useInverseTextNormalization = true
+                ),
+                tokens = ASR_TOKENS,
+                numThreads = THREADS,
+                debug = false,
+                provider = "cpu"
+            ),
+            decodingMethod = "greedy_search"
+        )
+        OfflineRecognizer(context.assets, config)
+    }.onFailure {
+        Log.w(TAG, "多方言识别模型加载失败 " + it.message)
+    }.getOrNull()
+
+    private fun loop(spotter: KeywordSpotter, asr: OfflineRecognizer?, onHit: () -> Unit) {
         val minBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -123,6 +160,10 @@ class KeywordWakeEngine(private val context: Context) {
 
         val stream = spotter.createStream(EMPTY)
         val buffer = ShortArray(CHUNK)
+        val segment = FloatArray(MAX_SEGMENT_SAMPLES)
+        var segmentCount = 0
+        var speaking = false
+        var silenceChunks = 0
         try {
             while (running) {
                 val read = recorder.read(buffer, 0, buffer.size)
@@ -138,6 +179,37 @@ class KeywordWakeEngine(private val context: Context) {
                     main.post { onHit() }
                     break
                 }
+
+                // 关键词模型只认普通话；同一路音频做能量切句后交给多语种模型兜底粤语等方言
+                if (asr == null) continue
+                val level = samples.fold(0f) { acc, v -> acc + abs(v) } / samples.size
+                if (!speaking) {
+                    if (level >= SPEECH_LEVEL) {
+                        speaking = true
+                        silenceChunks = 0
+                        segmentCount = minOf(read, segment.size)
+                        samples.copyInto(segment, 0, 0, segmentCount)
+                    }
+                    continue
+                }
+                val copyCount = minOf(read, segment.size - segmentCount)
+                if (copyCount > 0) {
+                    samples.copyInto(segment, segmentCount, 0, copyCount)
+                    segmentCount += copyCount
+                }
+                if (level >= SPEECH_LEVEL) silenceChunks = 0 else silenceChunks++
+                val enoughSpeech = segmentCount >= MIN_SEGMENT_SAMPLES
+                val finished = (silenceChunks >= SILENCE_CHUNKS && enoughSpeech) || segmentCount >= segment.size
+                if (!finished) continue
+                val hit = recognize(asr, segment, segmentCount)
+                speaking = false
+                segmentCount = 0
+                silenceChunks = 0
+                if (hit) {
+                    running = false
+                    main.post { onHit() }
+                    break
+                }
             }
         } catch (error: Exception) {
             Log.w(TAG, "关键词检测中断 " + error.message)
@@ -145,6 +217,30 @@ class KeywordWakeEngine(private val context: Context) {
             runCatching { stream.release() }
             releaseRecord()
         }
+    }
+
+    private fun recognize(recognizer: OfflineRecognizer, data: FloatArray, count: Int): Boolean {
+        val samples = data.copyOf(count)
+        return runCatching {
+            val stream = recognizer.createStream()
+            try {
+                stream.acceptWaveform(samples, SAMPLE_RATE)
+                recognizer.decode(stream)
+                val result = recognizer.getResult(stream)
+                val text = result.text.trim()
+                if (text.isNotEmpty()) Log.d(TAG, "多方言识别 " + text + " [" + result.lang + "]")
+                matchesWake(text)
+            } finally {
+                stream.release()
+            }
+        }.onFailure {
+            Log.w(TAG, "多方言识别失败 " + it.message)
+        }.getOrDefault(false)
+    }
+
+    private fun matchesWake(text: String): Boolean {
+        val compact = text.filter { it.isLetterOrDigit() }
+        return WAKE_PATTERN.containsMatchIn(compact)
     }
 
     private fun releaseRecord() {
@@ -170,5 +266,15 @@ class KeywordWakeEngine(private val context: Context) {
         const val JOINER = "kws/joiner.int8.onnx"
         const val TOKENS = "kws/tokens.txt"
         const val KEYWORDS_ASSET = "kws/keywords.txt"
+        const val ASR_MODEL = "asr/model.int8.onnx"
+        const val ASR_TOKENS = "asr/tokens.txt"
+        const val ASR_LANGUAGE = "auto"
+        const val SPEECH_LEVEL = 0.015f
+        const val SILENCE_CHUNKS = 7
+        const val MIN_SEGMENT_SAMPLES = SAMPLE_RATE * 4 / 10
+        const val MAX_SEGMENT_SAMPLES = SAMPLE_RATE * 3
+
+        // 方言口音下只要求「小安」重复两次或「安引」近音，避免单字误触发
+        val WAKE_PATTERN = Regex("(小|晓|筱|肖|曉)安.{0,2}(小|晓|筱|肖|曉)安|安[引隐隱影]")
     }
 }
