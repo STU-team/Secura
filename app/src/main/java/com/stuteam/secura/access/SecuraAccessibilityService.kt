@@ -3,6 +3,7 @@ package com.stuteam.secura.access
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Handler
@@ -57,7 +58,10 @@ class SecuraAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var contentRefreshScheduled = false
     private var guidedAdPackage: String? = null
+    private var guidedScene: SceneType? = null
     private var adMissingSince: Long? = null
+    private var lastSpokenGuide = ""
+    private val gameCategoryCache = mutableMapOf<String, Boolean>()
     private val confirmAdGone = Runnable { if (GuardController.isGuarding) applyTarget() }
     private val contentRefresh = Runnable {
         contentRefreshScheduled = false
@@ -69,12 +73,14 @@ class SecuraAccessibilityService : AccessibilityService() {
         override fun onGuardStateChanged(state: GuideState, trigger: GuardController.Trigger) {
             if (state == GuideState.GUIDING) {
                 fallback?.hide()
+                lastSpokenGuide = ""
                 mainHandler.postDelayed({ applyTarget() }, TARGET_DELAY_MS)
             } else {
                 mainHandler.removeCallbacks(contentRefresh)
                 contentRefreshScheduled = false
                 clearAdTracking()
                 clearImageRecognition()
+                lastSpokenGuide = ""
                 if (state != GuideState.BLOCKED) {
                     pendingRiskSpeech = null
                     speaker?.interrupt()
@@ -185,8 +191,13 @@ class SecuraAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow
         val pkg = root?.packageName?.toString().orEmpty()
 
-        // 桌面没有操作流程可讲，圈到天气部件反而误导，这里只说明当前看不了
+        // 桌面没有操作流程可讲，圈到天气部件反而误导；从直播、游戏或拍摄退出到桌面时结束护航
         if (pkg.isNotEmpty() && pkg in homePackages) {
+            if (guidedAdPackage != null) {
+                GuardController.exit()
+                Log.d(TAG, "back to home; guide exited")
+                return
+            }
             manager.update("", null)
             manager.updateStatus(getString(R.string.guide_status_unsure))
             Log.d(TAG, "home-screen skip " + pkg)
@@ -194,7 +205,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         }
 
         val environment = screen ?: ScreenEnvironmentReader.read(this)
-        val snapshot = PageSnapshotCollector.collect(root, pkg)
+        val snapshot = PageSnapshotCollector.collect(root, pkg, isGameCategory(pkg))
         val treeResult = recognizer.recognize(snapshot, environment)
         if (imagePackage != pkg || imageWindow != root?.windowId) {
             clearImageRecognition()
@@ -234,16 +245,20 @@ class SecuraAccessibilityService : AccessibilityService() {
             manager.update("", null)
             if (result != null && guidedAdPackage == pkg && snapshot.nodes.any { !it.bounds.isEmpty }) {
                 val now = SystemClock.uptimeMillis()
+                val confirmMs = if (guidedScene == SceneType.AD) AD_GONE_CONFIRM_MS else GUIDE_DONE_CONFIRM_MS
                 val missingSince = adMissingSince
                 if (missingSince == null) {
                     adMissingSince = now
-                    mainHandler.postDelayed(confirmAdGone, AD_GONE_CONFIRM_MS)
-                } else if (now - missingSince >= AD_GONE_CONFIRM_MS) {
+                    mainHandler.postDelayed(confirmAdGone, confirmMs)
+                } else if (now - missingSince >= confirmMs) {
                     GuardController.exit()
-                    Log.d(TAG, "ad target disappeared; guide exited")
+                    Log.d(TAG, "guided target gone; guide exited")
                     return
                 }
-                manager.updateStatus(getString(R.string.guide_status_ad_checking))
+                manager.updateStatus(getString(
+                    if (guidedScene == SceneType.AD) R.string.guide_status_ad_checking
+                    else R.string.guide_status_checking
+                ))
             } else {
                 adMissingSince = null
                 mainHandler.removeCallbacks(confirmAdGone)
@@ -254,19 +269,38 @@ class SecuraAccessibilityService : AccessibilityService() {
             return
         }
 
-        if (result.sceneType == SceneType.AD) {
+        if (result.sceneType == SceneType.AD || result.steps.isNotEmpty()) {
             val step = result.steps.firstOrNull()
             val coordinates = step?.targetRect
             val target = coordinates?.takeIf { it.size == 4 }?.let {
                 android.graphics.Rect(it[0], it[1], it[2], it[3])
             }
-            mainHandler.removeCallbacks(confirmAdGone)
-            adMissingSince = null
-            if (target != null && !target.isEmpty) guidedAdPackage = pkg
+            val hasTarget = target != null && !target.isEmpty
+            if (result.sceneType == SceneType.AD) {
+                mainHandler.removeCallbacks(confirmAdGone)
+                adMissingSince = null
+                if (hasTarget) {
+                    guidedAdPackage = pkg
+                    guidedScene = SceneType.AD
+                } else {
+                    guidedAdPackage = null
+                    guidedScene = null
+                }
+            } else {
+                clearAdTracking()
+                // 即使当前没有圈到关闭按钮，只要页面还识别为直播、游戏或拍摄，就保持退出引导；回到别的页面后自动结束
+                guidedAdPackage = pkg
+                guidedScene = result.sceneType
+            }
             manager.update(step?.hint.orEmpty(), target)
             manager.updateStatus(
-                if (imageMisses > 0) getString(R.string.guide_status_ad_checking) else result.title
+                if (result.sceneType == SceneType.AD && imageMisses > 0) {
+                    getString(R.string.guide_status_ad_checking)
+                } else {
+                    result.title
+                }
             )
+            speakGuide(result.speakText.ifBlank { step?.hint.orEmpty() })
             return
         }
 
@@ -386,8 +420,25 @@ class SecuraAccessibilityService : AccessibilityService() {
 
     private fun clearAdTracking() {
         guidedAdPackage = null
+        guidedScene = null
         adMissingSince = null
         mainHandler.removeCallbacks(confirmAdGone)
+    }
+
+    private fun isGameCategory(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        return gameCategoryCache.getOrPut(pkg) {
+            runCatching {
+                val info = packageManager.getApplicationInfo(pkg, 0)
+                info.category == ApplicationInfo.CATEGORY_GAME
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun speakGuide(text: String) {
+        if (!speechReady || !GuardController.isGuarding || text.isBlank() || text == lastSpokenGuide) return
+        lastSpokenGuide = text
+        speaker?.speak(text)
     }
 
     private fun speakPendingRisk() {
@@ -427,6 +478,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         private const val THROTTLE_MS = 300L
         private const val TARGET_DELAY_MS = 260L
         private const val AD_GONE_CONFIRM_MS = 450L
+        private const val GUIDE_DONE_CONFIRM_MS = 900L
         private const val IMAGE_INTERVAL_MS = 2200L
         private const val IMAGE_CAPTURE_DELAY_MS = 100L
         private const val IMAGE_RECHECK_MS = 750L

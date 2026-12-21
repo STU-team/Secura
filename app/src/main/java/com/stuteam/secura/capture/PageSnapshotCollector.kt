@@ -13,13 +13,17 @@ object PageSnapshotCollector {
     private const val MAX_DEPTH = 32
     private const val MAX_VISITED_NODES = 2500
 
-    fun collect(root: AccessibilityNodeInfo?, packageName: String): PageSnapshot {
-        if (root == null) return PageSnapshot(packageName, emptyList())
+    fun collect(
+        root: AccessibilityNodeInfo?,
+        packageName: String,
+        isGameCategory: Boolean = false
+    ): PageSnapshot {
+        if (root == null) return PageSnapshot(packageName, emptyList(), isGameCategory)
 
         val nodes = mutableListOf<PageNode>()
         val structuralNodes = mutableListOf<PageNode>()
         walk(root, 0, false, nodes, structuralNodes, MAX_VISITED_NODES, 0, "")
-        return PageSnapshot(packageName, nodes + structuralNodes)
+        return PageSnapshot(packageName, nodes + structuralNodes, isGameCategory)
     }
 
     private fun walk(
@@ -49,9 +53,13 @@ object PageSnapshotCollector {
         val clickableHere = insideClickable || node.isClickable
 
         val resourceId = node.viewIdResourceName.orEmpty()
+        val className = node.className?.toString().orEmpty()
         val hasText = text.isNotEmpty() || desc.isNotEmpty()
-        val hasStructuralControl = node.isVisibleToUser && node.isClickable &&
-            resourceId.isNotEmpty() && !isEditable
+        val isSurface = className.contains("SurfaceView") || className.contains("UnityPlayer") ||
+            className.contains("GameView")
+        // 游戏或拍摄画面常只有 SurfaceView 这类无文字容器，保留下来给识别层做辅助判断
+        val hasStructuralControl = node.isVisibleToUser && !isEditable &&
+            ((node.isClickable && resourceId.isNotEmpty()) || isSurface)
         val destination = when {
             isPassword -> null
             hasText && out.size < MAX_TEXT_NODES -> out
@@ -66,7 +74,7 @@ object PageSnapshotCollector {
                 PageNode(
                     text = text,
                     desc = desc,
-                    className = node.className?.toString().orEmpty(),
+                    className = className,
                     clickable = clickableHere,
                     bounds = bounds,
                     packageName = node.packageName?.toString().orEmpty(),

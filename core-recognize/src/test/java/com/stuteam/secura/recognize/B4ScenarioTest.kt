@@ -21,7 +21,9 @@ class B4ScenarioTest {
             val result = recognize("com.example.livestream", controls)
             assertEquals(controls.toString(), SceneType.LIVE_SHOPPING, result.sceneType)
             assertEquals(RiskLevel.MEDIUM, result.riskLevel)
-            assertEquals(emptyList<GuideStep>(), result.steps)
+            val step = result.steps.single()
+            assertEquals("按下面返回键退出直播", step.hint)
+            assertEquals(null, step.targetRect)
         }
         println("B-4 live shopping simulated samples: ${samples.size}/${samples.size}")
     }
