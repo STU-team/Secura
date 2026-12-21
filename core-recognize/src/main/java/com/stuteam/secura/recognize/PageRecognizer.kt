@@ -281,12 +281,16 @@ object PageRecognizer {
     /** 普通直播间：有直播提示，并至少有一个互动控件，避免把带直播字样的普通页面误判 */
     private fun matchesLiveStream(nodes: List<PageNode>): Boolean {
         val hasLiveHint = nodes.any { it.hasLabel(liveLabels) }
+        // 抖音直播标签页的推荐卡片：只有直播中角标和点击进入直播间按钮，没有房间内互动控件
+        val hasPreviewEntry = nodes.any {
+            it.text.contains("进入直播间") || it.desc.contains("进入直播间")
+        }
         val interactions = nodes.count { node ->
             liveInteractionLabels.any { node.hasLabel(setOf(it)) } ||
                 liveInteractionPattern.matches(node.text.trim()) ||
                 liveInteractionPattern.matches(node.desc.trim())
         }
-        return interactions >= 2 || (hasLiveHint && interactions >= 1)
+        return (hasLiveHint && hasPreviewEntry) || interactions >= 2 || (hasLiveHint && interactions >= 1)
     }
 
     private fun matchesGame(snapshot: PageSnapshot): Boolean {

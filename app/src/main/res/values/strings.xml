@@ -23,7 +23,7 @@
     <string name="accessibility_service_desc">识别当前页面上的文字与按钮位置，用于给出操作引导。护航中图片识别在设备内存中进行。不读取密码与验证码。</string>
 
     <string name="wake_title">唤起方式</string>
-    <string name="wake_volume_hint">长按音量减键也能唤起</string>
+    <string name="wake_volume_hint">点屏幕右侧的安引悬浮球也能唤起</string>
     <string name="wake_voice_title">喊一声 小安小安</string>
     <string name="wake_voice_desc">支持普通话和粤语，麦克风与摄像头同时确认</string>
     <string name="wake_voice_status">未开</string>
@@ -42,8 +42,9 @@
     <string name="wake_channel_name">语音唤醒</string>
     <string name="wake_channel_desc">麦克风听关键词时显示，关掉后停止</string>
     <string name="wake_running_title">Secura 正在听</string>
-    <string name="wake_running_text">普通话或粤语喊小安小安，或点下方按钮直接开启引导</string>
+    <string name="wake_running_text">点这里直接开启引导，或喊小安小安</string>
     <string name="wake_action_trigger">立即开启引导</string>
+    <string name="wake_action_open">打开安引</string>
 
     <string name="guide_demo_hint">这里会圈出要点的按钮</string>
     <string name="guide_status_checking">正在看这一页</string>

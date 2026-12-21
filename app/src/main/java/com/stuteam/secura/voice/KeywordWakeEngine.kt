@@ -29,6 +29,7 @@ class KeywordWakeEngine(private val context: Context) {
     private var recognizer: OfflineRecognizer? = null
     private var record: AudioRecord? = null
     private var worker: Thread? = null
+    private var asrAttempted = false
 
     @Volatile
     private var running = false
@@ -40,34 +41,44 @@ class KeywordWakeEngine(private val context: Context) {
         if (running) return
         running = true
         val gen = ++generation
-        // 模型加载放到工作线程，避免在服务主线程初始化时卡住界面
+        // 模型只加载一次，复核失败或再次唤起时复用，避免每次重听都重新加载 200MB 多方言模型
         worker = Thread({
-            val created = runCatching { KeywordSpotter(context.assets, config()) }.getOrElse {
-                Log.w(TAG, "关键词模型加载失败 " + it.message)
-                if (generation == gen) running = false
-                return@Thread
-            }
-            if (!running || generation != gen) {
-                created.release()
-                return@Thread
-            }
-            spotter = created
-            // 多方言模型体积大，加载失败时退回纯普通话关键词，不影响基础唤醒
-            val asr = loadAsr()
-            if (!running || generation != gen) {
-                created.release()
-                asr?.release()
-                return@Thread
-            }
-            recognizer = asr
             try {
-                loop(created, asr, onHit)
+                if (spotter == null) {
+                    spotter = runCatching { KeywordSpotter(context.assets, config()) }.getOrElse {
+                        Log.w(TAG, "关键词模型加载失败 " + it.message)
+                        if (generation == gen) running = false
+                        return@Thread
+                    }
+                }
+                if (!running || generation != gen) return@Thread
+                Log.d(TAG, "开始听关键词")
+                if (!asrAttempted) {
+                    asrAttempted = true
+                    // 多方言模型体积大，放后台线程加载，不挡住关键词检测先开始听
+                    Thread({
+                        val loaded = loadAsr()
+                        if (generation != gen) {
+                            runCatching { loaded?.release() }
+                            return@Thread
+                        }
+                        recognizer = loaded
+                    }, "secura-asr").apply { isDaemon = true }.start()
+                }
+                loop(spotter!!, onHit)
+            } catch (error: Exception) {
+                Log.w(TAG, "关键词检测中断 " + error.message)
             } finally {
-                runCatching { created.release() }
-                runCatching { asr?.release() }
-                if (spotter === created) spotter = null
-                if (recognizer === asr) recognizer = null
-                if (generation == gen) running = false
+                releaseRecord()
+                if (gen == generation) {
+                    running = false
+                } else {
+                    runCatching { spotter?.release() }
+                    spotter = null
+                    runCatching { recognizer?.release() }
+                    recognizer = null
+                    asrAttempted = false
+                }
             }
         }, "secura-kws").also {
             it.isDaemon = true
@@ -126,7 +137,7 @@ class KeywordWakeEngine(private val context: Context) {
         Log.w(TAG, "多方言识别模型加载失败 " + it.message)
     }.getOrNull()
 
-    private fun loop(spotter: KeywordSpotter, asr: OfflineRecognizer?, onHit: () -> Unit) {
+    private fun loop(spotter: KeywordSpotter, onHit: () -> Unit) {
         val minBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -181,7 +192,7 @@ class KeywordWakeEngine(private val context: Context) {
                 }
 
                 // 关键词模型只认普通话；同一路音频做能量切句后交给多语种模型兜底粤语等方言
-                if (asr == null) continue
+                val asr = recognizer ?: continue
                 val level = samples.fold(0f) { acc, v -> acc + abs(v) } / samples.size
                 if (!speaking) {
                     if (level >= SPEECH_LEVEL) {
@@ -215,7 +226,6 @@ class KeywordWakeEngine(private val context: Context) {
             Log.w(TAG, "关键词检测中断 " + error.message)
         } finally {
             runCatching { stream.release() }
-            releaseRecord()
         }
     }
 

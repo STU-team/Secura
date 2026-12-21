@@ -55,6 +55,21 @@ class ContentExitScenarioTest {
     }
 
     @Test
+    fun liveTabPreviewRecognizedAsLiveStream() {
+        val result = recognize(
+            "com.ss.android.ugc.aweme",
+            listOf(
+                node("直播", false, 40, 90, 120, 150),
+                node("直播中", false, 30, 1320, 160, 1380),
+                node("点击进入直播间", true, 200, 1020, 520, 1120),
+                node("说点什么...", true, 100, 1500, 500, 1560)
+            )
+        )
+        assertEquals(SceneType.LIVE_STREAM, result.sceneType)
+        assertEquals("按下面返回键退出直播", result.steps.single().hint)
+    }
+
+    @Test
     fun liveShoppingKeepsPrecedenceAndGuidesExit() {
         val result = recognize(
             "com.example.live",

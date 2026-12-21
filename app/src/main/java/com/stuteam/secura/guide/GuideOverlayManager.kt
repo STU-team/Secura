@@ -101,6 +101,10 @@ class GuideOverlayManager(
     }
 
     fun update(hint: String, target: Rect?) {
+        if (hint == lastHint && target == lastTarget) {
+            syncBlockers()
+            return
+        }
         lastHint = hint
         lastTarget = target
         view?.setStep(target, hint)
@@ -164,7 +168,7 @@ class GuideOverlayManager(
             GuardController.exit()
         }
 
-        // 放在顶部右侧，跟状态条同一行：键盘弹出时不会压到键盘上，也不跟系统三键抢位置
+        // 默认放在屏幕中下位置，远离顶部状态条和真实关闭按钮
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -186,7 +190,7 @@ class GuideOverlayManager(
         button.post { positionExit(lastTarget) }
     }
 
-    /** 默认贴顶部右侧，若当前高亮目标在右上角则让到左上或底部，避免挡用户点真实按钮 */
+    /** 默认放在中下位置；若高亮目标正好在下方，再依次让到顶部左右或底部两侧，避免挡住真实控件 */
     private fun positionExit(target: Rect?) {
         val button = exitView ?: return
         val lp = exitParams ?: return
@@ -199,14 +203,17 @@ class GuideOverlayManager(
         val screenWidth = screen?.widthPx ?: context.resources.displayMetrics.widthPixels
         val screenHeight = screen?.heightPx ?: context.resources.displayMetrics.heightPixels
         val navBar = screen?.navBarHeightPx ?: 0
+        val bottomMargin = (28 * density).toInt()
+        val centerX = ((screenWidth - width) / 2).coerceAtLeast(0)
         val rightX = (screenWidth - width - sideMargin).coerceAtLeast(0)
         val leftX = sideMargin
-        val bottomY = (screenHeight - navBar - height - topMargin).coerceAtLeast(topMargin)
+        val bottomY = (screenHeight - navBar - height - bottomMargin).coerceAtLeast(topMargin)
         val candidates = listOf(
-            rightX to topMargin,
+            centerX to bottomY,
             leftX to topMargin,
-            rightX to bottomY,
-            leftX to bottomY
+            rightX to topMargin,
+            leftX to bottomY,
+            rightX to bottomY
         )
         val margin = (8 * density).toInt()
         val avoid = target?.let {

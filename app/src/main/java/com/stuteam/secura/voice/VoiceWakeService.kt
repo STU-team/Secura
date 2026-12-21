@@ -63,13 +63,10 @@ class VoiceWakeService : Service() {
     }
 
     private fun listen() {
-        if (!listening || engine != null) return
-        val next = KeywordWakeEngine(this)
-        engine = next
-        next.start {
-            engine = null
-            onKeywordHit()
-        }
+        if (!listening) return
+        // 复用同一个引擎，命中一次后模型仍留在内存，复核结束能立刻继续听
+        val next = engine ?: KeywordWakeEngine(this).also { engine = it }
+        next.start { onKeywordHit() }
     }
 
     private fun onKeywordHit() {
@@ -92,10 +89,13 @@ class VoiceWakeService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java)
+        // 旧通道是重要度低，会被 ColorOS 折叠到不重要通知里，通知栏按钮等于找不到；
+        // 换新通道用默认重要度，直接显示在通知栏主列表
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.wake_channel_name),
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_DEFAULT
         )
         channel.description = getString(R.string.wake_channel_desc)
         manager.createNotificationChannel(channel)
@@ -124,11 +124,17 @@ class VoiceWakeService : Service() {
             .setContentTitle(getString(R.string.wake_running_title))
             .setContentText(getString(R.string.wake_running_text))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentIntent(open)
+            // 点通知正文也直接进入引导，避免点开应用后还要再找按钮
+            .setContentIntent(trigger)
             .addAction(
-                android.R.drawable.ic_media_play,
+                android.R.drawable.ic_btn_speak_now,
                 getString(R.string.wake_action_trigger),
                 trigger
+            )
+            .addAction(
+                android.R.drawable.ic_menu_manage,
+                getString(R.string.wake_action_open),
+                open
             )
             .setOngoing(true)
             .build()
@@ -136,7 +142,8 @@ class VoiceWakeService : Service() {
 
     companion object {
         private const val TAG = "SecuraWake"
-        private const val CHANNEL_ID = "secura_wake"
+        private const val CHANNEL_ID = "secura_wake_v2"
+        private const val LEGACY_CHANNEL_ID = "secura_wake"
         private const val NOTIFICATION_ID = 2001
         private const val ACTION_STOP = "com.stuteam.secura.voice.STOP"
         private const val ACTION_TRIGGER = "com.stuteam.secura.voice.TRIGGER"

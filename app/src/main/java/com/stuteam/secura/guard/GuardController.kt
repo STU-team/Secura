@@ -7,6 +7,7 @@ object GuardController {
 
     enum class Trigger {
         VOLUME_KEY,
+        MANUAL,
         VOICE_WAKE,
         UNKNOWN
     }

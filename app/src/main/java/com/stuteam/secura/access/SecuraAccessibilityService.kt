@@ -27,6 +27,7 @@ import com.stuteam.secura.recognize.SceneType
 import com.stuteam.secura.guard.GuardController
 import com.stuteam.secura.guide.FallbackOverlayManager
 import com.stuteam.secura.guide.GuideOverlayManager
+import com.stuteam.secura.guide.QuickTriggerOverlay
 import com.stuteam.secura.guide.RiskOverlayManager
 import com.stuteam.secura.screen.ScreenEnvironment
 import com.stuteam.secura.screen.ScreenEnvironmentReader
@@ -35,6 +36,7 @@ import com.stuteam.secura.screen.ScreenEnvironmentReader
 class SecuraAccessibilityService : AccessibilityService() {
 
     private var overlay: GuideOverlayManager? = null
+    private var quickTrigger: QuickTriggerOverlay? = null
     private var risk: RiskOverlayManager? = null
     private var fallback: FallbackOverlayManager? = null
     private var volumeKey: VolumeKeyTrigger? = null
@@ -94,6 +96,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         instance = this
         screen = ScreenEnvironmentReader.read(this)
         overlay = GuideOverlayManager(this, screen)
+        quickTrigger = QuickTriggerOverlay(this, screen).also { it.attach() }
         risk = RiskOverlayManager(this)
         fallback = FallbackOverlayManager(this)
         volumeKey = VolumeKeyTrigger(this)
@@ -134,6 +137,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         screen = current
         overlay?.update("", null)
         overlay?.updateScreen(current)
+        quickTrigger?.updateScreen(current)
         applyTarget()
     }
 
@@ -142,6 +146,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         val current = ScreenEnvironmentReader.read(this)
         screen = current
         overlay?.updateScreen(current)
+        quickTrigger?.updateScreen(current)
         Log.d(TAG, "screen-changed " + current.toJson())
     }
 
@@ -467,6 +472,8 @@ class SecuraAccessibilityService : AccessibilityService() {
         risk = null
         overlay?.release()
         overlay = null
+        quickTrigger?.release()
+        quickTrigger = null
         volumeKey = null
         recognizer = SnapshotRecognitionRequester
         // 系统重绑时新实例可能先连上、旧实例后销毁，别把新实例的引用清掉
@@ -475,7 +482,7 @@ class SecuraAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "Secura"
-        private const val THROTTLE_MS = 300L
+        private const val THROTTLE_MS = 600L
         private const val TARGET_DELAY_MS = 260L
         private const val AD_GONE_CONFIRM_MS = 450L
         private const val GUIDE_DONE_CONFIRM_MS = 900L
