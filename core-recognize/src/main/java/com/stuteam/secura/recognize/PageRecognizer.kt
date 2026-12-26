@@ -225,7 +225,7 @@ object PageRecognizer {
         }
     }
 
-    private fun recognizeHighRisk(snapshot: PageSnapshot): RecognitionResult? {
+    internal fun recognizeHighRisk(snapshot: PageSnapshot): RecognitionResult? {
         val nodes = snapshot.nodes
         val hasAmount = nodes.any { it.matchesLabel(paymentAmount) }
         val hasPayment = nodes.any { it.clickable && it.hasLabel(paymentConfirmation) } ||
