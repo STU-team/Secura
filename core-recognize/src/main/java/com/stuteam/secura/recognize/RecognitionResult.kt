@@ -5,6 +5,9 @@ enum class SceneType {
     AD,
     MINI_GAME,
     LIVE_SHOPPING,
+    LIVE_STREAM,
+    GAME,
+    CAMERA_SHOOTING,
     PAYMENT,
     SETTINGS,
     UNKNOWN

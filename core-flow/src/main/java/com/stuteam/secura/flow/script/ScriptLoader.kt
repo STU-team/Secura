@@ -78,6 +78,30 @@ class ScriptLoader(
             ),
             extra = "不用着急"
         )
+        map[SceneType.LIVE_STREAM] = SceneScript(
+            steps = listOf(
+                ScriptStep(1, "这是直播间", "这是直播间，先别送礼物"),
+                ScriptStep(2, "不想看就退出", "不想看，点退出直播"),
+                ScriptStep(3, "回到原来页面", "退出直播，回到原来页面")
+            ),
+            fallback = "退不出去，按下面返回键就好"
+        )
+        map[SceneType.GAME] = SceneScript(
+            steps = listOf(
+                ScriptStep(1, "这是游戏页面", "这是游戏，不玩就退出"),
+                ScriptStep(2, "找退出或返回", "找退出或返回，点一下"),
+                ScriptStep(3, "回到原来页面", "退出去，不会扣钱")
+            ),
+            fallback = "退不出去，按下面返回键就好"
+        )
+        map[SceneType.CAMERA_SHOOTING] = SceneScript(
+            steps = listOf(
+                ScriptStep(1, "这是拍摄页面", "这是拍摄页面，不用慌"),
+                ScriptStep(2, "不想拍就退出", "找左上角返回或关闭"),
+                ScriptStep(3, "退出拍摄页面", "退出去，视频不会乱发")
+            ),
+            fallback = "退不出去，按下面返回键就好"
+        )
         map[SceneType.PAYMENT] = SceneScript(
             steps = listOf(
                 ScriptStep(1, "先停，会扣钱", "停一下，这页会扣钱"),

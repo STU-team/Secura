@@ -126,24 +126,10 @@ class GuideOverlayView(context: Context) : View(context) {
         val height = height.toFloat()
         if (width <= 0f || height <= 0f) return
 
-        hasHole = false
-        if (hasTarget) {
-            val mapped = CoordinateMapper.toWindow(screenTarget, offsetX, offsetY)
-            hasHole = CoordinateMapper.intersectSafeArea(
-                mapped,
-                width.toInt(),
-                height.toInt(),
-                localTopInset(),
-                localBottomInset()
-            )
-            if (hasHole) {
-                hole.set(
-                    mapped.left.toFloat(),
-                    mapped.top.toFloat(),
-                    mapped.right.toFloat(),
-                    mapped.bottom.toFloat()
-                )
-            }
+        val holeRect = computeHole()
+        hasHole = holeRect != null
+        if (holeRect != null) {
+            hole.set(holeRect.left.toFloat(), holeRect.top.toFloat(), holeRect.right.toFloat(), holeRect.bottom.toFloat())
         }
 
         canvas.saveLayer(0f, 0f, width, height, null)
@@ -154,6 +140,29 @@ class GuideOverlayView(context: Context) : View(context) {
         if (hasHole) canvas.drawRoundRect(hole, holeRadius, holeRadius, borderPaint)
         drawStatus(canvas, width)
         drawHint(canvas, width, height)
+    }
+
+    /** 高亮洞在引导窗口内的位置，空矩形或没有目标时返回 null */
+    fun holeInWindow(): Rect? = computeHole()
+
+    /** 引导窗口内可拦截触摸的区域，避开状态栏与导航栏 */
+    fun contentInWindow(): Rect {
+        val top = localTopInset()
+        val bottom = (height - localBottomInset()).coerceAtLeast(top)
+        return Rect(0, top, width, bottom)
+    }
+
+    private fun computeHole(): Rect? {
+        if (!hasTarget || width <= 0 || height <= 0) return null
+        val mapped = CoordinateMapper.toWindow(screenTarget, offsetX, offsetY)
+        return if (CoordinateMapper.intersectSafeArea(
+                mapped,
+                width,
+                height,
+                localTopInset(),
+                localBottomInset()
+            )
+        ) mapped else null
     }
 
     private fun drawStatus(canvas: Canvas, width: Float) {

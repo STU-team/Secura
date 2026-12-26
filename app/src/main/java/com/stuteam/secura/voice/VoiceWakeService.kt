@@ -39,7 +39,17 @@ class VoiceWakeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_TRIGGER) {
+            triggerGuide()
+            return START_STICKY
+        }
         return START_STICKY
+    }
+
+    private fun triggerGuide() {
+        if (!listening || GuardController.isGuarding) return
+        WakeTrace.log(this, "通知栏唤起，直接进入引导")
+        GuardController.enter(GuardController.Trigger.VOICE_WAKE)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -53,39 +63,35 @@ class VoiceWakeService : Service() {
     }
 
     private fun listen() {
-        if (!listening || engine != null) return
-        val next = KeywordWakeEngine(this)
-        engine = next
-        next.start {
-            engine = null
-            onKeywordHit()
-        }
+        if (!listening) return
+        // 复用同一个引擎，命中一次后模型仍留在内存，复核结束能立刻继续听
+        val next = engine ?: KeywordWakeEngine(this).also { engine = it }
+        next.start { onKeywordHit() }
     }
 
     private fun onKeywordHit() {
         if (!listening || dialogPending) return
-        dialogPending = true
-        Log.d(TAG, "关键词命中，开始前摄复核")
-        // 前摄只开这一小会儿，看到人说话才唤起
-        FaceGate.verify(this) { passed ->
-            dialogPending = false
-            if (passed && listening) {
-                Log.d(TAG, "复核通过，进入引导")
-                GuardController.enter(GuardController.Trigger.VOICE_WAKE)
-            } else {
-                Log.d(TAG, "复核未通过，继续听")
-            }
+        if (GuardController.isGuarding) {
             main.postDelayed({ listen() }, RELISTEN_DELAY_MS)
+            return
         }
+        dialogPending = true
+        WakeTrace.log(this, "关键词命中，直接进入引导")
+        GuardController.enter(GuardController.Trigger.VOICE_WAKE)
+        dialogPending = false
+        main.postDelayed({ listen() }, RELISTEN_DELAY_MS)
     }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java)
+        // 旧通道是重要度低，会被 ColorOS 折叠到不重要通知里，通知栏按钮等于找不到；
+        // 换新通道用默认重要度，直接显示在通知栏主列表
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.wake_channel_name),
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_DEFAULT
         )
         channel.description = getString(R.string.wake_channel_desc)
         manager.createNotificationChannel(channel)
@@ -104,20 +110,39 @@ class VoiceWakeService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val trigger = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, VoiceWakeService::class.java).setAction(ACTION_TRIGGER),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return builder
             .setContentTitle(getString(R.string.wake_running_title))
             .setContentText(getString(R.string.wake_running_text))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentIntent(open)
+            // 点通知正文也直接进入引导，避免点开应用后还要再找按钮
+            .setContentIntent(trigger)
+            .addAction(
+                android.R.drawable.ic_btn_speak_now,
+                getString(R.string.wake_action_trigger),
+                trigger
+            )
+            .addAction(
+                android.R.drawable.ic_menu_manage,
+                getString(R.string.wake_action_open),
+                open
+            )
             .setOngoing(true)
             .build()
     }
 
     companion object {
         private const val TAG = "SecuraWake"
-        private const val CHANNEL_ID = "secura_wake"
+        private const val CHANNEL_ID = "secura_wake_v2"
+        private const val LEGACY_CHANNEL_ID = "secura_wake"
         private const val NOTIFICATION_ID = 2001
         private const val ACTION_STOP = "com.stuteam.secura.voice.STOP"
+        private const val ACTION_TRIGGER = "com.stuteam.secura.voice.TRIGGER"
         private const val RELISTEN_DELAY_MS = 1500L
 
         @Volatile

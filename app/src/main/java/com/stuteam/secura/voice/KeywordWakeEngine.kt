@@ -8,68 +8,96 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.KeywordSpotter
-import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
+import kotlin.math.abs
+import java.util.Locale
 
 /**
- * 麦克风侧的关键词检测，只在语音唤醒开启期间占用麦克风。
- * 命中「安引」后立刻放掉麦克风，把判断交给前摄复核。
+ * 麦克风侧唤醒词检测：用 SenseVoice 多方言模型做能量切句与边说边识别，
+ * 命中「小安小安」或「安引」近音后回调 onHit。
  */
 class KeywordWakeEngine(private val context: Context) {
 
     private val main = Handler(Looper.getMainLooper())
-    private var spotter: KeywordSpotter? = null
+    private var recognizer: OfflineRecognizer? = null
     private var record: AudioRecord? = null
     private var worker: Thread? = null
+    private var asrAttempted = false
 
     @Volatile
     private var running = false
 
+    @Volatile
+    private var generation = 0
+
     fun start(onHit: () -> Unit) {
         if (running) return
-        val config = KeywordSpotterConfig(
-            FeatureConfig(SAMPLE_RATE, FEATURE_DIM, 0f),
-            modelConfig(),
-            MAX_ACTIVE_PATHS,
-            KEYWORDS_ASSET,
-            KEYWORD_SCORE,
-            KEYWORD_THRESHOLD,
-            TRAILING_BLANKS
-        )
-        spotter = runCatching { KeywordSpotter(context.assets, config) }.getOrElse {
-            Log.w(TAG, "关键词模型加载失败 " + it.message)
-            return
-        }
         running = true
-        worker = Thread({ loop(onHit) }, "secura-kws").also {
+        val gen = ++generation
+        worker = Thread({
+            try {
+                // 模型只加载一次，复核失败或再次唤起时复用，避免每次重听都重新加载 200MB 多方言模型
+                if (!asrAttempted) {
+                    asrAttempted = true
+                    Thread({
+                        val loaded = loadAsr()
+                        if (generation != gen) {
+                            runCatching { loaded?.release() }
+                            return@Thread
+                        }
+                        recognizer = loaded
+                    }, "secura-asr").apply { isDaemon = true }.start()
+                }
+                if (!running || generation != gen) return@Thread
+                WakeTrace.log(context, "开始听关键词")
+                loop(onHit)
+            } catch (error: Exception) {
+                Log.w(TAG, "关键词检测中断 " + error.message)
+            } finally {
+                releaseRecord()
+                if (gen == generation) {
+                    running = false
+                } else {
+                    runCatching { recognizer?.release() }
+                    recognizer = null
+                    asrAttempted = false
+                }
+            }
+        }, "secura-kws").also {
             it.isDaemon = true
             it.start()
         }
     }
 
     fun stop() {
+        generation++
         running = false
         releaseRecord()
-        spotter?.release()
-        spotter = null
-        worker = null
     }
 
-    private fun modelConfig(): OnlineModelConfig {
-        val config = OnlineModelConfig()
-        config.transducer = OnlineTransducerModelConfig(
-            ENCODER,
-            DECODER,
-            JOINER
+    private fun loadAsr(): OfflineRecognizer? = runCatching {
+        val config = OfflineRecognizerConfig(
+            featConfig = FeatureConfig(SAMPLE_RATE, FEATURE_DIM, 0f),
+            modelConfig = OfflineModelConfig(
+                senseVoice = OfflineSenseVoiceModelConfig(
+                    model = ASR_MODEL,
+                    language = ASR_LANGUAGE,
+                    useInverseTextNormalization = true
+                ),
+                tokens = ASR_TOKENS,
+                numThreads = THREADS,
+                debug = false,
+                provider = "cpu"
+            ),
+            decodingMethod = "greedy_search"
         )
-        config.tokens = TOKENS
-        config.numThreads = THREADS
-        // 关键词写成拼音音节，建模单位要与之一致
-        config.modelingUnit = "ppinyin"
-        return config
-    }
+        OfflineRecognizer(context.assets, config)
+    }.onFailure {
+        Log.w(TAG, "多方言识别模型加载失败 " + it.message)
+    }.getOrNull()
 
     private fun loop(onHit: () -> Unit) {
         val minBuffer = AudioRecord.getMinBufferSize(
@@ -92,13 +120,6 @@ class KeywordWakeEngine(private val context: Context) {
                 .build()
         }.getOrElse {
             Log.w(TAG, "麦克风打开失败 " + it.message)
-            running = false
-            return
-        }
-        val spotter = this.spotter
-        if (spotter == null) {
-            recorder.release()
-            running = false
             return
         }
 
@@ -107,37 +128,103 @@ class KeywordWakeEngine(private val context: Context) {
             Log.w(TAG, "麦克风启动失败 " + it.message)
             recorder.release()
             record = null
-            running = false
             return
         }
 
-        val stream = spotter.createStream(EMPTY)
         val buffer = ShortArray(CHUNK)
+        val segment = FloatArray(MAX_SEGMENT_SAMPLES)
+        var segmentCount = 0
+        var speaking = false
+        var silenceChunks = 0
+        var lastPartialCount = 0
+        var peak = 0f
+        var lastLevelTrace = 0L
         try {
             while (running) {
                 val read = recorder.read(buffer, 0, buffer.size)
                 if (read <= 0) continue
                 val samples = FloatArray(read) { buffer[it] / 32768f }
-                stream.acceptWaveform(samples, SAMPLE_RATE)
-                while (spotter.isReady(stream)) spotter.decode(stream)
-                val result = spotter.getResult(stream)
-                if (result.keyword.isNotEmpty()) {
-                    Log.d(TAG, "听到关键词 " + result.keyword)
-                    // 命中后先停麦克风，前摄复核期间不再录音
-                    running = false
-                    main.post { onHit() }
+                val level = samples.fold(0f) { acc, v -> acc + abs(v) } / samples.size
+                if (level > peak) peak = level
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastLevelTrace >= 1000L) {
+                    WakeTrace.log(context, "mic peak=" + String.format(Locale.US, "%.4f", peak) + " asr=" + (recognizer != null))
+                    peak = 0f
+                    lastLevelTrace = nowMs
+                }
+                val asr = recognizer ?: continue
+                if (!speaking) {
+                    if (level >= SPEECH_LEVEL) {
+                        speaking = true
+                        silenceChunks = 0
+                        lastPartialCount = 0
+                        segmentCount = minOf(read, segment.size)
+                        samples.copyInto(segment, 0, 0, segmentCount)
+                    }
+                    continue
+                }
+                val copyCount = minOf(read, segment.size - segmentCount)
+                if (copyCount > 0) {
+                    samples.copyInto(segment, segmentCount, 0, copyCount)
+                    segmentCount += copyCount
+                }
+                if (level >= SPEECH_LEVEL) silenceChunks = 0 else silenceChunks++
+
+                // 说话过程中每 0.45 秒尝试一次，不必等整句停顿结束才判断
+                if (segmentCount >= PARTIAL_MIN_SAMPLES && segmentCount - lastPartialCount >= PARTIAL_STEP_SAMPLES) {
+                    lastPartialCount = segmentCount
+                    if (recognize(asr, segment, segmentCount, verbose = false)) {
+                        hit(onHit)
+                        break
+                    }
+                }
+
+                val enoughSpeech = segmentCount >= MIN_SEGMENT_SAMPLES
+                val finished = (silenceChunks >= SILENCE_CHUNKS && enoughSpeech) || segmentCount >= segment.size
+                if (!finished) continue
+                val matched = recognize(asr, segment, segmentCount, verbose = true)
+                speaking = false
+                segmentCount = 0
+                silenceChunks = 0
+                lastPartialCount = 0
+                if (matched) {
+                    hit(onHit)
                     break
                 }
             }
         } catch (error: Exception) {
             Log.w(TAG, "关键词检测中断 " + error.message)
-        } finally {
-            runCatching { stream.release() }
-            releaseRecord()
-            if (running) running = false
-            spotter.release()
-            if (this.spotter === spotter) this.spotter = null
         }
+    }
+
+    private fun hit(onHit: () -> Unit) {
+        WakeTrace.log(context, "多方言命中唤醒词")
+        running = false
+        main.post { onHit() }
+    }
+
+    private fun recognize(recognizer: OfflineRecognizer, data: FloatArray, count: Int, verbose: Boolean): Boolean {
+        val samples = data.copyOf(count)
+        return runCatching {
+            val stream = recognizer.createStream()
+            try {
+                stream.acceptWaveform(samples, SAMPLE_RATE)
+                recognizer.decode(stream)
+                val result = recognizer.getResult(stream)
+                val text = result.text.trim()
+                if (verbose && text.isNotEmpty()) WakeTrace.log(context, "多方言识别 " + text + " [" + result.lang + "]")
+                matchesWake(text)
+            } finally {
+                stream.release()
+            }
+        }.onFailure {
+            Log.w(TAG, "多方言识别失败 " + it.message)
+        }.getOrDefault(false)
+    }
+
+    private fun matchesWake(text: String): Boolean {
+        val compact = text.filter { it.isLetterOrDigit() }
+        return WAKE_PATTERN.containsMatchIn(compact)
     }
 
     private fun releaseRecord() {
@@ -153,15 +240,17 @@ class KeywordWakeEngine(private val context: Context) {
         const val FEATURE_DIM = 80
         const val CHUNK = 1600
         const val THREADS = 2
-        const val MAX_ACTIVE_PATHS = 4
-        const val KEYWORD_SCORE = 2.0f
-        const val KEYWORD_THRESHOLD = 0.55f
-        const val TRAILING_BLANKS = 1
-        const val EMPTY = ""
-        const val ENCODER = "kws/encoder.int8.onnx"
-        const val DECODER = "kws/decoder.onnx"
-        const val JOINER = "kws/joiner.int8.onnx"
-        const val TOKENS = "kws/tokens.txt"
-        const val KEYWORDS_ASSET = "kws/keywords.txt"
+        const val ASR_MODEL = "asr/model.int8.onnx"
+        const val ASR_TOKENS = "asr/tokens.txt"
+        const val ASR_LANGUAGE = "auto"
+        const val SPEECH_LEVEL = 0.012f
+        const val SILENCE_CHUNKS = 4
+        const val MIN_SEGMENT_SAMPLES = SAMPLE_RATE * 35 / 100
+        const val PARTIAL_MIN_SAMPLES = SAMPLE_RATE * 45 / 100
+        const val PARTIAL_STEP_SAMPLES = SAMPLE_RATE * 45 / 100
+        const val MAX_SEGMENT_SAMPLES = SAMPLE_RATE * 3
+
+        // 方言口音下只要求「小安」重复两次或「安引」近音，避免单字误触发
+        val WAKE_PATTERN = Regex("(小|晓|筱|肖|曉)安.{0,2}(小|晓|筱|肖|曉)安|安[引隐隱影]")
     }
 }

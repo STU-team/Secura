@@ -30,19 +30,20 @@ object FaceGate {
     private const val TAG = "SecuraFace"
     private const val WIDTH = 640
     private const val HEIGHT = 480
-    private const val MAX_FRAMES = 10
-    private const val MIN_FACE_FRAMES = 3
-    private const val MOUTH_MOTION_THRESHOLD = 4.0
+    private const val MAX_FRAMES = 12
+    private const val MIN_FACE_FRAMES = 2
+    private const val MOUTH_MOTION_THRESHOLD = 2.5
 
     private val inFlight = AtomicBoolean(false)
 
-    fun verify(context: Context, timeoutMs: Long = 1600, onResult: (Boolean) -> Unit) {
+    fun verify(context: Context, timeoutMs: Long = 5000, onResult: (Boolean) -> Unit) {
         // 上一次复核还没结束就当作失败，不叠加开会话
         if (!inFlight.compareAndSet(false, true)) {
             onResult(false)
             return
         }
         val main = Handler(Looper.getMainLooper())
+        WakeTrace.log(context, "前摄复核开始")
         val finished = AtomicBoolean(false)
         val worker = HandlerThread("secura-face").also { it.start() }
         val handler = Handler(worker.looper)
@@ -56,13 +57,14 @@ object FaceGate {
 
         main.postDelayed({
             if (!finished.get()) {
-                Log.d(TAG, "复核超时，按没有看到人处理")
+                WakeTrace.log(context, "复核超时，按没有看到人处理")
                 finish(false)
             }
         }, timeoutMs)
 
         runCatching { start(context, handler, ::finish) }.onFailure {
             Log.w(TAG, "前摄打开失败 " + it.message)
+            WakeTrace.log(context, "前摄打开失败 " + it.message)
             finish(false)
         }
     }
@@ -76,6 +78,7 @@ object FaceGate {
         }
         val characteristics = manager.getCameraCharacteristics(cameraId)
         val sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
+        WakeTrace.log(context, "前摄 id=$cameraId 准备打开")
 
         val reader = ImageReader.newInstance(WIDTH, HEIGHT, android.graphics.ImageFormat.YUV_420_888, 2)
         val detector = FaceDetection.getClient(
@@ -117,8 +120,10 @@ object FaceGate {
                     }
                     .addOnCompleteListener {
                         if (frames >= MAX_FRAMES) {
-                            val passed = faceFrames >= MIN_FACE_FRAMES && mouthMotion >= MOUTH_MOTION_THRESHOLD
-                            Log.d(TAG, "复核结果 人脸帧=$faceFrames 嘴部变化=" + mouthMotion.roundToInt() + " 通过=$passed")
+                            val passed = faceFrames >= MIN_FACE_FRAMES
+                            // 真机前摄打开普遍超过一秒，用户喊完才出画面，嘴部变化只记录不卡唤醒；
+                            // 前摄复核的作用是确认手机前有人，排除电视/旁人喊一声误唤醒
+                            WakeTrace.log(context, "复核结果 人脸帧=$faceFrames 嘴部变化=" + mouthMotion.roundToInt() + " 通过=$passed")
                             runCatching { detector.close() }
                             runCatching { image.close() }
                             finish(passed)
@@ -134,6 +139,7 @@ object FaceGate {
 
         val sessionCallback = object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(created: CameraCaptureSession) {
+                WakeTrace.log(context, "前摄会话已配置")
                 session = created
                 val request = runCatching {
                     created.device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
@@ -144,6 +150,7 @@ object FaceGate {
             }
 
             override fun onConfigureFailed(created: CameraCaptureSession) {
+                WakeTrace.log(context, "前摄会话配置失败")
                 Log.w(TAG, "前摄会话配置失败")
                 finish(false)
             }
@@ -151,6 +158,7 @@ object FaceGate {
 
         val deviceCallback = object : CameraDevice.StateCallback() {
             override fun onOpened(opened: CameraDevice) {
+                WakeTrace.log(context, "前摄已打开")
                 device = opened
                 runCatching {
                     @Suppress("DEPRECATION")
@@ -162,11 +170,13 @@ object FaceGate {
             }
 
             override fun onDisconnected(closed: CameraDevice) {
+                WakeTrace.log(context, "前摄断开")
                 closed.close()
                 finish(false)
             }
 
             override fun onError(broken: CameraDevice, error: Int) {
+                WakeTrace.log(context, "前摄出错 $error")
                 Log.w(TAG, "前摄出错 $error")
                 broken.close()
                 finish(false)

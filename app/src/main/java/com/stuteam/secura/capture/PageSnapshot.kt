@@ -38,11 +38,13 @@ fun IntArray.toJson(): JSONArray {
 /** 当前页面的节点快照，包名用于场景规则判断 */
 data class PageSnapshot(
     val packageName: String,
-    val nodes: List<PageNode>
+    val nodes: List<PageNode>,
+    val isGameCategory: Boolean = false
 ) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("pkg", packageName)
+        put("gameCategory", isGameCategory)
         put("count", nodes.size)
         put("nodes", JSONArray().apply { nodes.forEach { put(it.toJson()) } })
     }

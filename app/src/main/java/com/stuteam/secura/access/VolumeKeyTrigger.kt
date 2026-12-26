@@ -2,6 +2,7 @@ package com.stuteam.secura.access
 
 import android.content.Context
 import android.media.AudioManager
+import android.util.Log
 import android.view.KeyEvent
 import com.stuteam.secura.guard.GuardController
 
@@ -11,8 +12,14 @@ class VolumeKeyTrigger(private val context: Context) {
     private var pressedAt = 0L
     private var tracking = false
 
+    fun onLongPress() {
+        Log.d("Secura", "volume key long press wake")
+        GuardController.toggle(GuardController.Trigger.VOLUME_KEY)
+    }
+
     fun onKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        Log.d("Secura", "volume key action=" + event.action + " repeat=" + event.repeatCount + " hold=" + (event.eventTime - pressedAt))
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 if (event.repeatCount == 0) {
@@ -27,7 +34,7 @@ class VolumeKeyTrigger(private val context: Context) {
                 tracking = false
                 if (!event.isCanceled) {
                     if (event.eventTime - pressedAt >= HOLD_MS) {
-                        GuardController.toggle(GuardController.Trigger.VOLUME_KEY)
+                        onLongPress()
                     } else {
                         context.getSystemService(AudioManager::class.java)?.adjustSuggestedStreamVolume(
                             AudioManager.ADJUST_LOWER,

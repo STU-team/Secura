@@ -38,6 +38,36 @@
         { "index": 4, "displayText": "付钱先问家人", "speakText": "付钱前先问问家人" }
       ]
     },
+    "LIVE_STREAM": {
+      "riskOnly": false,
+      "fallback": "退不出去，按下面返回键就好",
+      "extra": null,
+      "steps": [
+        { "index": 1, "displayText": "这是直播间", "speakText": "这是直播间，先别送礼物" },
+        { "index": 2, "displayText": "不想看就退出", "speakText": "不想看，点退出直播" },
+        { "index": 3, "displayText": "回到原来页面", "speakText": "退出直播，回到原来页面" }
+      ]
+    },
+    "GAME": {
+      "riskOnly": false,
+      "fallback": "退不出去，按下面返回键就好",
+      "extra": null,
+      "steps": [
+        { "index": 1, "displayText": "这是游戏页面", "speakText": "这是游戏，不玩就退出" },
+        { "index": 2, "displayText": "找退出或返回", "speakText": "找退出或返回，点一下" },
+        { "index": 3, "displayText": "回到原来页面", "speakText": "退出去，不会扣钱" }
+      ]
+    },
+    "CAMERA_SHOOTING": {
+      "riskOnly": false,
+      "fallback": "退不出去，按下面返回键就好",
+      "extra": null,
+      "steps": [
+        { "index": 1, "displayText": "这是拍摄页面", "speakText": "这是拍摄页面，不用慌" },
+        { "index": 2, "displayText": "不想拍就退出", "speakText": "找左上角返回或关闭" },
+        { "index": 3, "displayText": "退出拍摄页面", "speakText": "退出去，视频不会乱发" }
+      ]
+    },
     "PAYMENT": {
       "riskOnly": true,
       "fallback": "要验证码的地方，需要谨慎",

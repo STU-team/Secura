@@ -350,7 +350,13 @@ class PageRecognizerTest {
         println("Input: $snapshot")
         println("Output: $result")
         assertEquals(expected, result.sceneType)
-        assertEquals(emptyList<GuideStep>(), result.steps)
+        if (expected == SceneType.MINI_GAME) {
+            val step = result.steps.single()
+            assertEquals("按下面返回键退出游戏", step.hint)
+            assertEquals(null, step.targetRect)
+        } else {
+            assertEquals(emptyList<GuideStep>(), result.steps)
+        }
     }
 
 
