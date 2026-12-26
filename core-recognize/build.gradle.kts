@@ -4,6 +4,11 @@ plugins {
 }
 
 android {
+    sourceSets.named("test") {
+        resources.srcDir("../app/src/main/assets/guides")
+        resources.srcDir("testset")
+    }
+
     namespace = "com.stuteam.secura.recognize"
     compileSdk = 34
     buildToolsVersion = "35.0.0"
@@ -24,5 +29,6 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("com.google.code.gson:gson:2.10.1")
     testImplementation("junit:junit:4.13.2")
 }

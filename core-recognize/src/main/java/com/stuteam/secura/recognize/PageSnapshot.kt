@@ -1,22 +1,81 @@
 package com.stuteam.secura.recognize
 
-/** 识别器使用的页面快照，未采集到节点时 nodes 为空。 */
+/** packageName 是当前活动页面；各节点的 window 记录各自的来源。 */
 data class PageSnapshot(
     val packageName: String,
     val nodes: List<PageNode>,
     val isGameCategory: Boolean = false
 )
 
-data class PageNode(
+enum class PageWindowType { APPLICATION, SYSTEM, INPUT_METHOD, ACCESSIBILITY_OVERLAY, OTHER }
+
+data class PageWindowSource(
+    val id: Int,
+    val packageName: String,
+    val type: PageWindowType
+)
+
+data class PageNode private constructor(
     val text: String,
     val desc: String,
     val clickable: Boolean,
     val bounds: ScreenRect,
-    val resourceId: String = "",
-    val parentResourceId: String = "",
-    val className: String = "",
-    val packageName: String = ""
-)
+    val resourceId: String,
+    val parentResourceId: String,
+    val className: String,
+    val packageName: String,
+    val enabled: Boolean,
+    val checkable: Boolean,
+    val checked: Boolean,
+    val selected: Boolean,
+    val scrollable: Boolean,
+    val password: Boolean,
+    val rangeMin: Double?,
+    val rangeMax: Double?,
+    val rangeCurrent: Double?,
+    val window: PageWindowSource?,
+    val sliderTrack: SliderTrack?
+) {
+    init {
+        // copy() 也必须遵守这个约束。
+        require(!password || (text.isEmpty() && desc.isEmpty())) { "密码节点不能携带文字或描述" }
+    }
+
+    companion object {
+        operator fun invoke(
+            text: String,
+            desc: String,
+            clickable: Boolean,
+            bounds: ScreenRect,
+            resourceId: String = "",
+            parentResourceId: String = "",
+            className: String = "",
+            packageName: String = "",
+            enabled: Boolean = true,
+            checkable: Boolean = false,
+            checked: Boolean = false,
+            selected: Boolean = false,
+            scrollable: Boolean = false,
+            password: Boolean = false,
+            rangeMin: Double? = null,
+            rangeMax: Double? = null,
+            rangeCurrent: Double? = null,
+            window: PageWindowSource? = null,
+            sliderTrack: SliderTrack? = null
+        ): PageNode = PageNode(
+            if (password) "" else text,
+            if (password) "" else desc,
+            clickable, bounds, resourceId, parentResourceId, className, packageName,
+            enabled, checkable, checked, selected, scrollable, password,
+            rangeMin, rangeMax, rangeCurrent, window, sliderTrack
+        )
+    }
+}
+
+data class ScreenPoint(val x: Int, val y: Int)
+
+/** 可确认的滑块两端，按数值从最小到最大排序，坐标使用屏幕像素。 */
+data class SliderTrack(val minimum: ScreenPoint, val maximum: ScreenPoint)
 
 /** 屏幕像素坐标，对应采集端矩形的四条边。 */
 data class ScreenRect(

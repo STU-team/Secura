@@ -1,0 +1,132 @@
+{
+  "id": "sys_font_size",
+  "title": "调大手机字体",
+  "category": "setting",
+  "wave": "P0",
+  "mode": "FULL",
+  "appProfile": "coloros_settings",
+  "targetPackage": "com.android.settings",
+  "steps": [
+    {
+      "id": "open_display",
+      "page": {
+        "packages": [
+          "com.android.settings"
+        ],
+        "allTexts": [
+          "设置"
+        ],
+        "anyTexts": [
+          "显示与亮度",
+          "显示和亮度"
+        ]
+      },
+      "target": {
+        "texts": [
+          "显示与亮度",
+          "显示和亮度"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.android.settings"
+          ],
+          "anyTexts": [
+            "显示与亮度",
+            "显示和亮度"
+          ],
+          "allTexts": [
+            "字体大小"
+          ]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点一下显示与亮度",
+      "hintShort": "点显示与亮度",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_font_size",
+      "page": {
+        "packages": [
+          "com.android.settings"
+        ],
+        "anyTexts": [
+          "显示与亮度",
+          "显示和亮度"
+        ],
+        "allTexts": [
+          "字体大小"
+        ]
+      },
+      "target": {
+        "texts": [
+          "字体大小"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.android.settings"
+          ],
+          "allTexts": [
+            "字体大小",
+            "预览"
+          ]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点字体大小，看看文字预览",
+      "hintShort": "点字体大小",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "increase_font_size",
+      "page": {
+        "packages": [
+          "com.android.settings"
+        ],
+        "allTexts": [
+          "字体大小",
+          "预览"
+        ]
+      },
+      "target": {
+        "classNames": [
+          "android.widget.SeekBar"
+        ],
+        "preferClickable": false
+      },
+      "action": {
+        "type": "DRAG",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE",
+        "targetProgress": 0.75
+      },
+      "success": {
+        "type": "SLIDER_REACHED",
+        "target": {
+          "classNames": [
+            "android.widget.SeekBar"
+          ],
+          "preferClickable": false
+        },
+        "minProgress": 0.75
+      },
+      "timeoutMs": 20000,
+      "hintFull": "按住圆点往右拖，看字变大",
+      "hintShort": "往右拖，把字调大",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}
