@@ -1,13 +1,16 @@
 package com.stuteam.secura
 
 import android.Manifest
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.view.View
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,8 +21,12 @@ import com.stuteam.secura.access.SecuraAccessibilityService
 import com.stuteam.secura.guard.GuardController
 import com.stuteam.secura.permission.PermissionChecker
 import com.stuteam.secura.permission.PermissionType
+import com.stuteam.secura.usageguide.GuideCategory
+import com.stuteam.secura.usageguide.UsageGuideCatalog
+import com.stuteam.secura.usageguide.UsageGuideUi
 import com.stuteam.secura.voice.VoiceWakeService
 
+/** 安引首页：功能引导中心。权限与可选语音唤起收进顶部一条权限简条，主区域放功能大卡 */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var systemPermissionToggles: Map<PermissionType, SwitchCompat>
@@ -27,8 +34,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var voiceToggle: SwitchCompat
     private lateinit var accessibilityToggle: SwitchCompat
     private lateinit var accessibilityHint: TextView
+    private lateinit var permissionPanel: LinearLayout
+    private var permissionExpanded = false
 
-    // 语音唤醒要的两项运行时权限，允许之后自动接着开服务
     private val wakePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -61,13 +69,123 @@ class MainActivity : AppCompatActivity() {
             refreshWake()
         }
 
-        findViewById<android.view.View>(R.id.navProfile).setOnClickListener {
+        permissionPanel = findViewById(R.id.permissionPanel)
+        findViewById<View>(R.id.permissionStrip).setOnClickListener {
+            permissionExpanded = !permissionExpanded
+            renderPermissionStrip()
+        }
+
+        renderCatalogSections()
+
+        findViewById<View>(R.id.navProfile).setOnClickListener {
             startActivity(Intent(this, ProfileActivity::class.java))
         }
         markNavSelected()
     }
 
-    /** 底部两页，首页这侧深雾绿，另一侧退到灰 */
+    override fun onResume() {
+        super.onResume()
+        renderRecentSection()
+        refreshStatus()
+        refreshWake()
+        handler.postDelayed(wakeTick, 600)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(wakeTick)
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val wakeTick = object : Runnable {
+        override fun run() {
+            refreshStatus()
+            refreshWake()
+            handler.postDelayed(this, 800)
+        }
+    }
+
+    private fun renderCatalogSections() {
+        val visible = UsageGuideCatalog.visibleGuides(this, BuildConfig.DEBUG)
+
+        val popular = visible.filter { it.popular }.ifEmpty { visible.take(6) }.take(6)
+        val popularContainer = findViewById<LinearLayout>(R.id.popularContainer)
+        popularContainer.removeAllViews()
+        popular.forEach { item ->
+            val card = UsageGuideUi.popularCard(this, item) { openDetail(item.id) }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = UsageGuideUi.dp(this, 10)
+            popularContainer.addView(card, lp)
+        }
+
+        val categories = GuideCategory.entries
+        val categoryViews = categories.map { category ->
+            val count = visible.count { it.category == category }
+            UsageGuideUi.categoryCard(this, category, count) {
+                startActivity(
+                    Intent(this, GuideListActivity::class.java)
+                        .putExtra(GuideListActivity.EXTRA_CATEGORY, category.key)
+                )
+            }
+        }
+        val categoryContainer = findViewById<LinearLayout>(R.id.categoryContainer)
+        categoryContainer.removeAllViews()
+        UsageGuideUi.addTwoColumnRows(this, categoryContainer, categoryViews, rowMarginTopDp = 10)
+    }
+
+    private fun renderRecentSection() {
+        val recent = UsageGuideCatalog.recent(this, BuildConfig.DEBUG, limit = 2)
+        val section = findViewById<View>(R.id.recentSection)
+        val container = findViewById<LinearLayout>(R.id.recentContainer)
+        container.removeAllViews()
+        if (recent.isEmpty()) {
+            section.visibility = View.GONE
+            return
+        }
+        section.visibility = View.VISIBLE
+        recent.forEach { item ->
+            val card = UsageGuideUi.guideRowCard(this, item) { openDetail(item.id) }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = UsageGuideUi.dp(this, 10)
+            container.addView(card, lp)
+        }
+    }
+
+    private fun openDetail(id: String) {
+        startActivity(
+            Intent(this, GuideDetailActivity::class.java)
+                .putExtra(GuideDetailActivity.EXTRA_GUIDE_ID, id)
+        )
+    }
+
+    private fun renderPermissionStrip() {
+        val strip = findViewById<LinearLayout>(R.id.permissionStrip)
+        val summary = findViewById<TextView>(R.id.permissionSummary)
+        val action = findViewById<TextView>(R.id.permissionStripAction)
+        val missingCount = PermissionType.entries.count { !PermissionChecker.isGranted(this, it) }
+
+        strip.setBackgroundResource(
+            if (missingCount == 0) R.drawable.bg_permission_ready else R.drawable.bg_permission_pending
+        )
+        summary.text = if (missingCount == 0) {
+            getString(R.string.guide_perm_ready_summary)
+        } else {
+            getString(R.string.guide_perm_missing_summary, missingCount)
+        }
+        action.text = if (permissionExpanded) {
+            getString(R.string.guide_perm_collapse)
+        } else {
+            getString(R.string.guide_perm_expand)
+        }
+        permissionPanel.visibility = if (permissionExpanded) View.VISIBLE else View.GONE
+    }
+
     private fun markNavSelected() {
         tintNav(R.id.navHomeIcon, R.id.navHomeText, true)
         tintNav(R.id.navProfileIcon, R.id.navProfileText, false)
@@ -96,36 +214,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // 从系统设置返回后重新检测，不停留在旧状态
-        refreshStatus()
-        refreshWake()
-        // 无障碍服务可能比界面晚连上，界面在前台时轻度轮询刷新
-        handler.postDelayed(wakeTick, 600)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        handler.removeCallbacks(wakeTick)
-    }
-
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val wakeTick = object : Runnable {
-        override fun run() {
-            refreshStatus()
-            refreshWake()
-            handler.postDelayed(this, 600)
-        }
-    }
-
     private fun refreshStatus() {
         val enabled = PermissionChecker.isGranted(this, PermissionType.ACCESSIBILITY)
         val active = enabled && SecuraAccessibilityService.instance != null
         accessibilityToggle.isChecked = active
         accessibilityHint.setText(
             when {
-                // ColorOS 11 会拦截申请按键过滤的无障碍服务，已去掉音量键唤起，不再提示
                 active -> R.string.home_accessibility_active
                 enabled -> R.string.home_accessibility_disconnected
                 else -> R.string.home_accessibility_enable_hint
@@ -134,8 +228,8 @@ class MainActivity : AppCompatActivity() {
         systemPermissionToggles.forEach { (type, toggle) ->
             toggle.isChecked = PermissionChecker.isGranted(this, type)
         }
+        renderPermissionStrip()
     }
-
 
     private fun refreshWake() {
         val accessibilityActive = SecuraAccessibilityService.instance != null &&
@@ -147,11 +241,10 @@ class MainActivity : AppCompatActivity() {
             when {
                 listening -> R.string.wake_voice_listening
                 !accessibilityActive -> R.string.wake_need_accessibility
-                else -> R.string.home_voice_hint
+                else -> R.string.home_voice_optional_hint
             }
         )
     }
-
 
     private fun toggleWake() {
         if (VoiceWakeService.listening) {
@@ -179,7 +272,6 @@ class MainActivity : AppCompatActivity() {
         handler.postDelayed({ refreshWake() }, 400)
     }
 
-    // 权限被拒时直接说清缺哪一项，不让用户去猜
     private fun showWakePermissionHint() {
         val micGranted = ContextCompat.checkSelfPermission(
             this,
@@ -213,7 +305,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 部分定制系统缺少对应跳转页时，退回应用详情页
     private fun openAppDetailSetting() {
         runCatching {
             startActivity(
@@ -224,7 +315,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
     }
-
 
     private companion object {
         val WAKE_PERMISSIONS = arrayOf(
