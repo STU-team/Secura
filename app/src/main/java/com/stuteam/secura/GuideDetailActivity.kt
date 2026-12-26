@@ -1,0 +1,250 @@
+package com.stuteam.secura
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.stuteam.secura.permission.PermissionChecker
+import com.stuteam.secura.usageguide.GuideForm
+import com.stuteam.secura.usageguide.UsageGuideCatalog
+import com.stuteam.secura.usageguide.UsageGuideItem
+import com.stuteam.secura.usageguide.UsageGuideUi
+
+/** 精简引导详情：一行动作短句 + 必要提示 + 直接打开目标应用 */
+class GuideDetailActivity : AppCompatActivity() {
+
+    private lateinit var item: UsageGuideItem
+    private var mnemonicExpanded = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_guide_detail)
+
+        val found = UsageGuideCatalog.find(this, intent.getStringExtra(EXTRA_GUIDE_ID).orEmpty())
+        if (found == null) {
+            Toast.makeText(this, R.string.guide_not_found, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        item = found
+        UsageGuideCatalog.markOpened(this, item.id)
+        findViewById<android.view.View>(R.id.guideDetailBack).setOnClickListener { finish() }
+        renderContent()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::item.isInitialized) renderContent()
+    }
+
+    private fun renderContent() {
+        val content = findViewById<LinearLayout>(R.id.guideDetailContent)
+        content.removeAllViews()
+
+        content.addView(UsageGuideUi.text(this, item.title, 27f, R.color.text_primary, true))
+
+        val tipCard = cardContainer(accent = false)
+        tipCard.addView(UsageGuideUi.text(this, item.summary, 21f, R.color.text_primary, true))
+        content.addView(tipCard, marginLp(top = 18, bottom = 12))
+
+        if (item.form != GuideForm.FULL) {
+            val shortSafety = when (item.form) {
+                GuideForm.HALF -> "到确认付款前停下，不动真钱"
+                GuideForm.KNOWLEDGE -> "只在模拟图里练，不动真钱"
+                GuideForm.FULL -> ""
+            }
+            val safeCard = cardContainer(accent = true)
+            safeCard.addView(UsageGuideUi.text(this, shortSafety, 17f, R.color.status_pending, true))
+            content.addView(safeCard, marginLp(bottom = 12))
+        }
+
+        val targetLine = when {
+            item.launchKind == "none" -> "${shortTargetName()}：手动打开操作"
+            canResolveLaunchIntent() -> "${shortTargetName()}：已安装，可直接打开"
+            else -> "${shortTargetName()}：本机未安装"
+        }
+        content.addView(
+            UsageGuideUi.text(this, targetLine, 16f, R.color.text_secondary),
+            marginLp(top = 2, bottom = 10)
+        )
+
+        val allPermOk = PermissionChecker.isAllGranted(this)
+        if (!allPermOk && item.form != GuideForm.KNOWLEDGE) {
+            content.addView(
+                UsageGuideUi.text(this, "跟练前需开启引导权限", 16f, R.color.status_pending, true),
+                marginLp(bottom = 14)
+            )
+        }
+
+        if (item.form == GuideForm.KNOWLEDGE) {
+            content.addView(
+                makeActionButton(if (mnemonicExpanded) "收起口诀" else "看防骗口诀", true) {
+                    mnemonicExpanded = !mnemonicExpanded
+                    renderContent()
+                },
+                marginLp(top = 4, bottom = 12)
+            )
+            if (mnemonicExpanded) {
+                val mnemonicCard = cardContainer(accent = true)
+                listOf(
+                    "1. 要验证码要转账，先停下",
+                    "2. 付款码绝不发给别人",
+                    "3. 拿不准先退出问家人"
+                ).forEachIndexed { index, line ->
+                    mnemonicCard.addView(
+                        UsageGuideUi.text(this, line, 18f, R.color.text_primary, true),
+                        marginLp(top = if (index == 0) 0 else 12)
+                    )
+                }
+                content.addView(mnemonicCard, marginLp(top = 2))
+            }
+            return
+        }
+
+        if (!allPermOk) {
+            content.addView(makeActionButton("去开引导权限", primary = true) {
+                openPermissionSettings()
+            }, marginLp(top = 4, bottom = 12))
+            if (buildTargetIntent() != null) {
+                content.addView(makeActionButton("直接打开${shortTargetName()}", primary = false) {
+                    launchTargetApp()
+                }, marginLp(bottom = 12))
+            }
+        } else {
+            if (buildTargetIntent() != null) {
+                content.addView(makeActionButton("直接打开${shortTargetName()}", primary = true) {
+                    launchTargetApp()
+                }, marginLp(top = 4, bottom = 12))
+            } else {
+                content.addView(makeActionButton("去手动操作", primary = true) {
+                    Toast.makeText(this, "请切换到对应应用手动试试", Toast.LENGTH_SHORT).show()
+                }, marginLp(top = 4, bottom = 12))
+            }
+        }
+    }
+
+    private fun canResolveLaunchIntent(): Boolean = buildTargetIntent() != null
+
+    private fun buildTargetIntent(): Intent? = when (item.launchKind) {
+        "package" -> {
+            if (item.launchTarget.isBlank()) null
+            else packageManager.getLaunchIntentForPackage(item.launchTarget)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        "dialer" -> Intent(Intent.ACTION_DIAL)
+        "camera" -> Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        else -> null
+    }
+
+    private fun shortTargetName(): String = when (item.id) {
+        "sys_background_clean" -> "最近任务"
+        "transit_qr" -> "乘车码应用"
+        "video_controls" -> "视频应用"
+        "recorder_note" -> "录音机"
+        "calendar_remind" -> "日历"
+        "weather_city" -> "天气"
+        "hospital_register" -> "挂号入口"
+        "utility_bill" -> "生活缴费"
+        "safety_exit_page" -> "演示页面"
+        "payment_code_awareness", "transfer_redpacket_guard", "scam_link_awareness" -> "模拟练习"
+        else -> when (item.launchTarget) {
+            "com.tencent.mm" -> "微信"
+            "com.android.settings" -> "手机设置"
+            "com.autonavi.minimap" -> "地图"
+            else -> when (item.launchKind) {
+                "dialer" -> "电话"
+                "camera" -> "相机"
+                else -> item.targetLabel.substringBefore("（")
+            }
+        }
+    }
+
+    private fun launchTargetApp() {
+        val intent = buildTargetIntent()
+        if (intent == null) {
+            Toast.makeText(this, "请手动打开：${shortTargetName()}", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.guide_launch_missing, Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, R.string.guide_launch_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openPermissionSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .onFailure {
+                runCatching {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                }
+            }
+    }
+
+    private fun cardContainer(accent: Boolean): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = ContextCompat.getDrawable(
+            this@GuideDetailActivity,
+            if (accent) R.drawable.bg_permission_pending else R.drawable.bg_guide_card
+        )
+        setPadding(
+            UsageGuideUi.dp(this@GuideDetailActivity, 16),
+            UsageGuideUi.dp(this@GuideDetailActivity, 16),
+            UsageGuideUi.dp(this@GuideDetailActivity, 16),
+            UsageGuideUi.dp(this@GuideDetailActivity, 16)
+        )
+    }
+
+    private fun makeActionButton(label: String, primary: Boolean, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 20f
+            maxLines = 1
+            gravity = Gravity.CENTER
+            minimumHeight = UsageGuideUi.dp(this@GuideDetailActivity, 56)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(
+                ContextCompat.getColor(
+                    this@GuideDetailActivity,
+                    if (primary) R.color.text_on_brand else R.color.brand_deep
+                )
+            )
+            background = ContextCompat.getDrawable(
+                this@GuideDetailActivity,
+                if (primary) R.drawable.btn_primary else R.drawable.btn_secondary
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+
+    private fun marginLp(top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams {
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = UsageGuideUi.dp(this, top)
+        lp.bottomMargin = UsageGuideUi.dp(this, bottom)
+        return lp
+    }
+
+    companion object {
+        const val EXTRA_GUIDE_ID = "extra_guide_id"
+    }
+}

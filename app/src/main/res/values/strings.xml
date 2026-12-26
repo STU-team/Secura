@@ -147,6 +147,27 @@
     <string name="home_overlay_toggle">悬浮窗</string>
     <string name="home_switch_on">开</string>
     <string name="home_switch_off">关</string>
+    <string name="guide_back_label">‹ 返回</string>
+    <string name="guide_detail_top_title">引导详情</string>
+    <string name="guide_not_found">找不到这项引导</string>
+    <string name="guide_perm_all_ready">权限已开齐</string>
+    <string name="guide_perm_missing">需先开启引导权限</string>
+    <string name="guide_knowledge_tip">先记熟这三句话</string>
+    <string name="guide_launch_preview_toast">已打开应用</string>
+    <string name="guide_launch_missing">未安装该应用，请从桌面打开</string>
+    <string name="guide_launch_failed">没打开成功，请手动点开</string>
+    <string name="home_guide_subtitle">想学哪个点哪个</string>
+    <string name="guide_perm_expand">查看</string>
+    <string name="guide_perm_collapse">收起</string>
+    <string name="guide_permission_panel_note">点开关去开启</string>
+    <string name="home_voice_optional_hint">可选</string>
+    <string name="guide_recent_title">最近看过</string>
+    <string name="guide_popular_title">常用功能</string>
+    <string name="guide_popular_subtitle">点开直接练</string>
+    <string name="guide_all_categories">功能分类</string>
+    <string name="guide_category_summary_format">共 %1$d 项</string>
+    <string name="guide_perm_ready_summary">引导权限已就绪</string>
+    <string name="guide_perm_missing_summary">引导权限还差 %1$d 项</string>
 </resources>
 
 
