@@ -92,9 +92,6 @@ object UsageGuideUi {
         val titleLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         titleLp.marginStart = dp(context, 12)
         card.addView(title, titleLp)
-
-        val go = text(context, if (item.form == GuideForm.KNOWLEDGE) "看口诀" else "去练", 15f, R.color.brand_deep, true)
-        card.addView(go, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         return card
     }
 
@@ -122,7 +119,7 @@ object UsageGuideUi {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
         countLp.topMargin = dp(context, 10)
-        card.addView(text(context, "$count 项  ›", 14f, R.color.brand_deep, true), countLp)
+        card.addView(text(context, "$count 项", 14f, R.color.brand_deep, true), countLp)
         return card
     }
 
@@ -143,14 +140,6 @@ object UsageGuideUi {
             text(context, item.title, 20f, R.color.text_primary, true),
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
-        val rightLabel = if (item.form == GuideForm.KNOWLEDGE) "看口诀" else "去练"
-        val go = text(context, rightLabel, 15f, R.color.brand_deep, true)
-        val goLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        goLp.marginStart = dp(context, 10)
-        card.addView(go, goLp)
         return card
     }
 }

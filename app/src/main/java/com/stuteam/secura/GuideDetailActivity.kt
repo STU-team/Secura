@@ -13,6 +13,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.stuteam.secura.permission.PermissionChecker
+import com.stuteam.secura.permission.PermissionType
+import com.stuteam.secura.access.SecuraAccessibilityService
 import com.stuteam.secura.usageguide.GuideForm
 import com.stuteam.secura.usageguide.UsageGuideCatalog
 import com.stuteam.secura.usageguide.UsageGuideItem
@@ -68,18 +70,18 @@ class GuideDetailActivity : AppCompatActivity() {
 
         val targetLine = when {
             item.launchKind == "none" -> "${shortTargetName()}：手动打开操作"
-            canResolveLaunchIntent() -> "${shortTargetName()}：已安装，可直接打开"
+            canResolveLaunchIntent() -> "${shortTargetName()}：已安装"
             else -> "${shortTargetName()}：本机未安装"
         }
         content.addView(
             UsageGuideUi.text(this, targetLine, 16f, R.color.text_secondary),
-            marginLp(top = 2, bottom = 10)
+            marginLp(top = 2, bottom = 16)
         )
 
-        val allPermOk = PermissionChecker.isAllGranted(this)
-        if (!allPermOk && item.form != GuideForm.KNOWLEDGE) {
+        val guideReady = canRunGuide()
+        if (!guideReady && buildTargetIntent() != null) {
             content.addView(
-                UsageGuideUi.text(this, "跟练前需开启引导权限", 16f, R.color.status_pending, true),
+                UsageGuideUi.text(this, "需开启无障碍权限后开始跟练", 16f, R.color.status_pending, true),
                 marginLp(bottom = 14)
             )
         }
@@ -109,39 +111,56 @@ class GuideDetailActivity : AppCompatActivity() {
             return
         }
 
-        if (!allPermOk) {
-            content.addView(makeActionButton("去开引导权限", primary = true) {
-                openPermissionSettings()
-            }, marginLp(top = 4, bottom = 12))
-            if (buildTargetIntent() != null) {
-                content.addView(makeActionButton("直接打开${shortTargetName()}", primary = false) {
-                    launchTargetApp()
-                }, marginLp(bottom = 12))
-            }
+        if (buildTargetIntent() != null) {
+            content.addView(
+                makeActionButton(if (guideReady) "开始跟练" else "去开无障碍权限", primary = true) {
+                    if (guideReady) startGuidedPractice() else openPermissionSettings()
+                },
+                marginLp(top = 4, bottom = 12)
+            )
         } else {
-            if (buildTargetIntent() != null) {
-                content.addView(makeActionButton("直接打开${shortTargetName()}", primary = true) {
-                    launchTargetApp()
-                }, marginLp(top = 4, bottom = 12))
-            } else {
-                content.addView(makeActionButton("去手动操作", primary = true) {
-                    Toast.makeText(this, "请切换到对应应用手动试试", Toast.LENGTH_SHORT).show()
-                }, marginLp(top = 4, bottom = 12))
+            content.addView(makeActionButton("知道了", primary = true) { finish() }, marginLp(top = 4, bottom = 12))
+        }
+    }
+
+    private fun canRunGuide(): Boolean =
+        PermissionChecker.isGranted(this, PermissionType.ACCESSIBILITY) &&
+            SecuraAccessibilityService.instance != null
+
+    private fun startGuidedPractice() {
+        val service = SecuraAccessibilityService.instance
+        if (service == null || !canRunGuide()) {
+            openPermissionSettings()
+            return
+        }
+        val targetIntent = buildTargetIntent()
+        if (targetIntent != null) {
+            try {
+                startActivity(targetIntent)
+            } catch (e: Exception) {
+                Toast.makeText(this, R.string.guide_launch_failed, Toast.LENGTH_SHORT).show()
+                return
             }
         }
+        service.startUsageGuide(item.id, item.summary)
+        finish()
     }
 
     private fun canResolveLaunchIntent(): Boolean = buildTargetIntent() != null
 
-    private fun buildTargetIntent(): Intent? = when (item.launchKind) {
-        "package" -> {
+    private fun buildTargetIntent(): Intent? = when {
+        item.id == "sys_font_size" ->
+            Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        item.id == "sys_wifi" ->
+            Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        item.launchKind == "package" -> {
             if (item.launchTarget.isBlank()) null
             else packageManager.getLaunchIntentForPackage(item.launchTarget)?.apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        "dialer" -> Intent(Intent.ACTION_DIAL)
-        "camera" -> Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        item.launchKind == "dialer" -> Intent(Intent.ACTION_DIAL)
+        item.launchKind == "camera" -> Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         else -> null
     }
 
