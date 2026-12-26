@@ -6,6 +6,7 @@ import com.stuteam.secura.recognize.PageWindowSource
 import com.stuteam.secura.recognize.PageWindowType
 import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
+import com.stuteam.secura.recognize.usageguide.model.ActionType
 import com.stuteam.secura.recognize.usageguide.model.GuideLoadResult
 import com.stuteam.secura.recognize.usageguide.model.RegionHint
 import com.stuteam.secura.recognize.usageguide.model.SuccessCondition
@@ -156,6 +157,96 @@ class UsageGuidePracticeTest {
         assertTrue(result.haltForGuardedConfirm)
         assertNull(result.targetRect)
         assertEquals(StepOutcome.STOP_BEFORE_CONFIRM, StepOutcomeEvaluator.evaluate(stop, before, before, screen))
+    }
+
+    @Test
+    fun directDisplayIntentStartsAtFontOptionWithoutCountingPreviousStep() {
+        val display = snapshot(node("显示与亮度"), node("字体大小"))
+        val entry = PageStepMatcher.resolveEntry(guide, display, screen)
+        assertEquals("open_font_size", entry?.stepId)
+        assertEquals(button, entry?.targetRect)
+        assertNull(PageStepMatcher.resolveEntry(guide, snapshot(node("声音与振动")), screen))
+        val ambiguous = snapshot(node("设置"), node("显示与亮度"), node("字体大小"))
+        assertNull(PageStepMatcher.resolveEntry(guide, ambiguous, screen))
+    }
+
+    @Test
+    fun repeatedTargetOrWindowChangeCannotCompleteAnUnrelatedStep() {
+        val step = guide.steps.first()
+        val entry = node("显示与亮度")
+        val duplicate = snapshot(node("设置"), entry, entry.copy(bounds = ScreenRect(1, 10, 50, 60)))
+        val after = snapshot(entry, node("字体大小"))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(step, duplicate, after, screen))
+        val changed = step.copy(success = SuccessCondition.TextAppeared(listOf("已完成")))
+        val before = snapshot(node("设置"), entry)
+        val window = PageWindowSource(2, pkg, PageWindowType.SYSTEM)
+        val popup = PageSnapshot(pkg, (before.nodes + node("已完成")).map { it.copy(window = window) })
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(changed, before, popup, screen))
+    }
+
+    @Test
+    fun systemCredentialPromptBlocksTargetAndCompletionEvenInAnotherPackage() {
+        val before = snapshot(node("设置"), node("显示与亮度"))
+        val window = PageWindowSource(2, "com.android.permissioncontroller", PageWindowType.SYSTEM)
+        val controls = listOf(
+            PageNode("", "", false, button, password = true, window = window),
+            node("获取验证码").copy(window = window),
+            node("确认转账").copy(window = window)
+        )
+        for (control in controls) {
+            val popup = before.copy(nodes = before.nodes + control)
+            val entry = checkNotNull(PageStepMatcher.resolveEntry(guide, popup, screen))
+            assertTrue(entry.blocked)
+            assertNull(entry.targetRect)
+            assertNull(entry.actionPoint)
+            val after = snapshot(node("显示与亮度"), node("字体大小"), control)
+            assertEquals(StepOutcome.BLOCKED, StepOutcomeEvaluator.evaluate(guide.steps[0], before, after, screen))
+        }
+    }
+
+    @Test
+    fun separateWindowsCannotCombinePaymentSignals() {
+        val app = PageWindowSource(1, pkg, PageWindowType.APPLICATION)
+        val overlay = PageWindowSource(2, "android", PageWindowType.SYSTEM)
+        val page = snapshot(
+            node("设置").copy(window = app), node("显示与亮度").copy(window = app),
+            node("实付 20 元").copy(window = app), node("去支付").copy(window = overlay)
+        )
+        assertFalse(PageStepMatcher.resolve(guide.id, guide.steps[0], page, screen).blocked)
+        val legacy = page.copy(nodes = page.nodes.map {
+            it.copy(packageName = it.window!!.packageName, window = null)
+        })
+        assertFalse(PageStepMatcher.resolve(guide.id, guide.steps[0], legacy, screen).blocked)
+    }
+
+    @Test
+    fun switchAtDesiredStateDoesNotOfferAnotherTap() {
+        val target = TargetSelector(texts = listOf("手电筒"))
+        val open = guide.steps.first()
+        val toggle = open.copy(
+            action = checkNotNull(open.action).copy(type = ActionType.TOGGLE),
+            targets = listOf(target),
+            success = SuccessCondition.NodeState(target, checked = true, selected = null)
+        )
+        fun controls(checked: Boolean) =
+            snapshot(node("设置"), node("显示与亮度"), node("手电筒").copy(checkable = true, checked = checked))
+        val on = controls(true)
+        assertNull(PageStepMatcher.resolve(guide.id, toggle, on, screen).actionPoint)
+        assertTrue(PageStepMatcher.resolve(guide.id, toggle, controls(false), screen).targetFound)
+        assertEquals(StepOutcome.ALREADY_AT_TARGET, StepOutcomeEvaluator.evaluate(toggle, on, on, screen))
+    }
+
+    @Test
+    fun changedSliderIdentityOrRangeDoesNotCountAsDragging() {
+        val slider = node("").copy(
+            className = "android.widget.SeekBar", rangeMin = 0.0, rangeMax = 8.0,
+            rangeCurrent = 4.0, resourceId = "font"
+        )
+        fun page(control: PageNode) = snapshot(node("字体大小"), node("预览"), control)
+        for (updated in listOf(slider.copy(rangeMax = 4.0), slider.copy(resourceId = "zoom", rangeCurrent = 7.0))) {
+            assertEquals(StepOutcome.WAITING,
+                StepOutcomeEvaluator.evaluate(guide.steps.last(), page(slider), page(updated), screen))
+        }
     }
 
     private fun snapshot(vararg nodes: PageNode) = PageSnapshot(pkg, nodes.toList())

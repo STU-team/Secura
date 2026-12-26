@@ -5,8 +5,8 @@ import com.stuteam.secura.recognize.PageSnapshot
 import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
 import com.stuteam.secura.recognize.usageguide.match.TargetLocator
-import com.stuteam.secura.recognize.usageguide.match.hasCredentialField
-import com.stuteam.secura.recognize.usageguide.match.highRiskFor
+import com.stuteam.secura.recognize.usageguide.match.matchesState
+import com.stuteam.secura.recognize.usageguide.match.riskReason
 import com.stuteam.secura.recognize.usageguide.match.normalized
 import com.stuteam.secura.recognize.usageguide.match.sliderProgress
 import com.stuteam.secura.recognize.usageguide.model.ActionType
@@ -34,7 +34,7 @@ object StepOutcomeEvaluator {
         screen: ScreenRect,
         action: StepActionEvidence? = null
     ): StepOutcome {
-        if (highRiskFor(after) != null || hasCredentialField(after)) return StepOutcome.BLOCKED
+        if (riskReason(after) != null || riskReason(before) != null) return StepOutcome.BLOCKED
         val success = step.success
         if (success == SuccessCondition.StopBeforeConfirm) {
             return if (PageStepMatcher.matchingNodes(step.page, after, screen) != null) {
@@ -42,6 +42,9 @@ object StepOutcomeEvaluator {
             } else StepOutcome.WAITING
         }
         val beforeNodes = PageStepMatcher.matchingNodes(step.page, before, screen) ?: return StepOutcome.WAITING
+        if (step.targets.isNotEmpty() && TargetLocator.locate(step.targets, beforeNodes, screen) == null) {
+            return StepOutcome.WAITING
+        }
         if (success is SuccessCondition.PageMatch) {
             val destinationBefore = PageStepMatcher.matchingNodes(success.page, before, screen)
             val destinationAfter = PageStepMatcher.matchingNodes(success.page, after, screen)
@@ -50,6 +53,7 @@ object StepOutcomeEvaluator {
 
         if (before.packageName != after.packageName) return StepOutcome.WAITING
         val afterNodes = PageStepMatcher.matchingNodes(step.page, after, screen) ?: return StepOutcome.WAITING
+        if (beforeNodes.first().window != afterNodes.first().window) return StepOutcome.WAITING
         return when (success) {
             is SuccessCondition.TextAppeared -> completedIf(success.texts.any { text ->
                 val label = text.normalized()
@@ -58,11 +62,13 @@ object StepOutcomeEvaluator {
             is SuccessCondition.NodeState -> {
                 val previous = TargetLocator.locate(listOf(success.target), beforeNodes, screen)?.node
                 val current = TargetLocator.locate(listOf(success.target), afterNodes, screen)?.node
-                completedIf(
-                    previous != null && current != null &&
-                        (success.checked == null || previous.checkable) &&
-                        current.matches(success) && !previous.matches(success)
-                )
+                when {
+                    previous == null || current == null -> StepOutcome.WAITING
+                    success.checked != null && !previous.checkable -> StepOutcome.WAITING
+                    !current.matchesState(success) -> StepOutcome.WAITING
+                    previous.matchesState(success) -> StepOutcome.ALREADY_AT_TARGET
+                    else -> StepOutcome.COMPLETED
+                }
             }
             is SuccessCondition.SliderReached -> sliderOutcome(success, beforeNodes, afterNodes, screen)
             SuccessCondition.EventConfirmed -> {
@@ -81,19 +87,22 @@ object StepOutcomeEvaluator {
 
     private fun PageNode.hasLabel(label: String) = text.normalized() == label || desc.normalized() == label
 
-    private fun PageNode.matches(condition: SuccessCondition.NodeState): Boolean =
-        (condition.checked == null || (checkable && checked == condition.checked)) &&
-            (condition.selected == null || selected == condition.selected)
-
     private fun sliderOutcome(
         condition: SuccessCondition.SliderReached,
         before: List<PageNode>,
         after: List<PageNode>,
         screen: ScreenRect
     ): StepOutcome {
-        val previous = TargetLocator.locate(listOf(condition.target), before, screen)?.node?.sliderProgress()
+        val original = TargetLocator.locate(listOf(condition.target), before, screen)?.node
             ?: return StepOutcome.WAITING
-        val current = TargetLocator.locate(listOf(condition.target), after, screen)?.node?.sliderProgress()
+        val updated = TargetLocator.locate(listOf(condition.target), after, screen)?.node
+            ?: return StepOutcome.WAITING
+        if (original.resourceId != updated.resourceId || original.parentResourceId != updated.parentResourceId ||
+            original.rangeMin != updated.rangeMin || original.rangeMax != updated.rangeMax
+        ) return StepOutcome.WAITING
+        val previous = original.sliderProgress()
+            ?: return StepOutcome.WAITING
+        val current = updated.sliderProgress()
             ?: return StepOutcome.WAITING
         if (current < previous) return StepOutcome.WRONG_DIRECTION
         if (previous >= condition.minProgress) return StepOutcome.ALREADY_AT_TARGET

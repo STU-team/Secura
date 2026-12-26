@@ -1,5 +1,6 @@
 package com.stuteam.secura.recognize.usageguide.model
 
+import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,7 +39,7 @@ class UsageGuideLoaderTest {
         val result = UsageGuideLoader.load("other.json", fontGuide)
         assertEquals("文件名必须为 sys_font_size.json", (result as GuideLoadResult.Invalid).reason)
         val catalog = UsageGuideLoader.loadCatalog(
-            mapOf("setting/sys_font_size.json" to fontGuide, "other/sys_font_size.json" to fontGuide)
+            mapOf("setting/sys_font_size.json" to fontGuide, "guides/setting/sys_font_size.json" to fontGuide)
         )
         assertTrue((catalog as GuideLoadResult.Invalid).reason.contains("引导 ID 重复"))
     }
@@ -63,24 +64,49 @@ class UsageGuideLoaderTest {
         assertEquals(SuccessCondition.StopBeforeConfirm, (result as GuideLoadResult.Loaded).value.steps.single().success)
     }
 
+    private fun withFontTarget(target: String): String {
+        val json = JsonParser.parseString(fontGuide).asJsonObject
+        json.getAsJsonArray("steps")[1].asJsonObject.add("target", JsonParser.parseString(target))
+        return json.toString()
+    }
+
     @Test
     fun rejectsOperationalTargetsForPasswordsVerificationCodesAndPayment() {
         for (label in listOf("支付密码", "验证码", "确认付款", "confirm_pay")) {
-            assertInvalid(fontGuide.replace("\"texts\": [\n          \"字体大小\"","\"texts\": [\n          \"$label\""), "目标包含")
+            assertInvalid(withFontTarget("""{"texts":["$label"]}"""), "目标包含")
         }
         assertInvalid(fontGuide.replace("点一下显示与亮度", "请输入支付密码"), "提示包含")
     }
 
     @Test
     fun preservesSelectorPriority() {
-        val guide = fontGuide.replace(
-            "\"target\": {\n        \"texts\": [\n          \"字体大小\"\n        ]\n      }",
-            "\"target\": [{\"resourceIds\":[\"settings:id/font_size\"]},{\"texts\":[\"字体大小\"]}]"
-        )
+        val guide = withFontTarget("""[{"resourceIds":["settings:id/font_size"]},{"texts":["字体大小"]}]""")
         val loaded = UsageGuideLoader.load("sys_font_size.json", guide) as GuideLoadResult.Loaded
         val targets = loaded.value.steps[1].targets
         assertEquals(listOf("settings:id/font_size"), targets[0].resourceIds)
         assertEquals(listOf("字体大小"), targets[1].texts)
+    }
+
+    @Test
+    fun loadsStepsAlongsideTeamCatalogAndVerifiesFontMetadata() {
+        val catalog = checkNotNull(javaClass.getResource("/catalog.json")).readText()
+        val sources = mapOf("guides/catalog.json" to catalog, "guides/setting/sys_font_size.json" to fontGuide)
+        val guide = (UsageGuideLoader.loadCatalog(sources) as GuideLoadResult.Loaded).value.single()
+        val cards = JsonParser.parseString(catalog).asJsonObject.getAsJsonArray("guides")
+        val card = cards.single { it.asJsonObject.get("id").asString == guide.id }.asJsonObject
+        assertEquals(guide.category.name.lowercase(), card.get("category").asString)
+        assertEquals(guide.wave.name, card.get("wave").asString)
+        assertEquals(guide.mode.name, card.get("form").asString)
+        assertEquals(guide.targetPackage, card.get("launchTarget").asString)
+        val misplaced = UsageGuideLoader.load("contact/sys_font_size.json", fontGuide)
+        assertTrue(misplaced is GuideLoadResult.Invalid)
+    }
+
+    @Test
+    fun rejectsContradictoryDragAndSensitiveInstructionsIncludingTerminalStep() {
+        assertInvalid(fontGuide.replace("\"minProgress\": 0.75", "\"minProgress\": 0.9"), "不得低于验收进度")
+        assertInvalid(halfGuide.replace("请在确认前停下", "点确认付款"), "提示包含")
+        assertInvalid(fontGuide.replace("点一下显示与亮度", "输 入 验 证 码"), "提示包含")
     }
 
     private fun assertInvalid(json: String, message: String) {

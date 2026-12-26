@@ -4,16 +4,37 @@ import com.stuteam.secura.recognize.PageNode
 import com.stuteam.secura.recognize.PageRecognizer
 import com.stuteam.secura.recognize.PageSnapshot
 import com.stuteam.secura.recognize.PageWindowType
-import com.stuteam.secura.recognize.RecognitionResult
 import com.stuteam.secura.recognize.RiskLevel
 import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.usageguide.model.ActionType
 import com.stuteam.secura.recognize.usageguide.model.PageCondition
 import com.stuteam.secura.recognize.usageguide.model.StepResolution
 import com.stuteam.secura.recognize.usageguide.model.SuccessCondition
+import com.stuteam.secura.recognize.usageguide.model.TeachingMode
+import com.stuteam.secura.recognize.usageguide.model.UsageGuide
 import com.stuteam.secura.recognize.usageguide.model.UsageGuideStep
 
 object PageStepMatcher {
+    /**
+     * 仅在启动引导时使用。系统 Intent 可以直接打开中间页，已到达的入口不计为练习成功。
+     * 多个步骤同时匹配时返回空值，交给会话提示用户确认位置。
+     */
+    fun resolveEntry(guide: UsageGuide, snapshot: PageSnapshot, screen: ScreenRect): StepResolution? {
+        if (guide.mode == TeachingMode.KNOWLEDGE) return null
+        val first = guide.steps.firstOrNull() ?: return null
+        val risk = riskReason(snapshot)
+        if (risk != null) return blockedResult(guide.id, first.id, risk)
+        val entry = guide.steps.singleOrNull { matchingNodes(it.page, snapshot, screen) != null }
+            ?: return null
+        return resolve(guide.id, entry, snapshot, screen)
+    }
+
+    private fun blockedResult(guideId: String, stepId: String, reason: String) =
+        StepResolution(
+            guideId, stepId, pageMatched = false, targetFound = false,
+            riskLevel = RiskLevel.HIGH, blocked = true, blockReason = reason
+        )
+
     fun resolve(
         guideId: String,
         step: UsageGuideStep,
@@ -21,13 +42,7 @@ object PageStepMatcher {
         screen: ScreenRect
     ): StepResolution {
         val result = StepResolution(guideId, step.id, pageMatched = false, targetFound = false)
-        val risk = highRiskFor(snapshot)
-        if (risk != null || hasCredentialField(snapshot)) {
-            return result.copy(
-                riskLevel = RiskLevel.HIGH, blocked = true,
-                blockReason = risk?.blockReason ?: "请先离开密码输入页面"
-            )
-        }
+        riskReason(snapshot)?.let { return blockedResult(guideId, step.id, it) }
         val nodes = matchingNodes(step.page, snapshot, screen)
             ?: return result.copy(unknownReason = "当前页面未匹配")
         if (step.success == SuccessCondition.StopBeforeConfirm) {
@@ -35,6 +50,14 @@ object PageStepMatcher {
         }
         val action = step.action ?: return result.copy(pageMatched = true)
         val target = TargetLocator.locate(step.targets, nodes, screen)
+        val state = step.success as? SuccessCondition.NodeState
+        if (action.type == ActionType.TOGGLE && state != null) {
+            val control = TargetLocator.locate(listOf(state.target), nodes, screen)?.node
+            if (control == null || (state.checked != null && !control.checkable)) {
+                return result.copy(pageMatched = true, unknownReason = "无法确认开关状态")
+            }
+            if (control.matchesState(state)) return result.copy(pageMatched = true)
+        }
         val slider = if (action.type == ActionType.DRAG && target != null) {
             SliderGesturePlanner.plan(target.node, action.targetProgress, target.bounds)
         } else null
@@ -91,11 +114,27 @@ internal fun activeNodes(snapshot: PageSnapshot): List<PageNode> {
     }
 }
 
-internal fun highRiskFor(snapshot: PageSnapshot): RecognitionResult? =
-    PageRecognizer.recognizeHighRisk(snapshot.copy(nodes = activeNodes(snapshot)))
+internal fun PageNode.matchesState(condition: SuccessCondition.NodeState): Boolean =
+    (condition.checked == null || (checkable && checked == condition.checked)) &&
+        (condition.selected == null || selected == condition.selected)
 
-internal fun hasCredentialField(snapshot: PageSnapshot): Boolean =
-    activeNodes(snapshot).any { it.password }
+// 系统验证弹窗可能属于另一个包。逐窗判定，避免把不同窗口的金额和按钮拼成付款证据。
+internal fun riskReason(snapshot: PageSnapshot): String? {
+    val windows = snapshot.nodes.filter { node ->
+        val window = node.window
+        node.packageName != securaPackage && window?.packageName != securaPackage &&
+            (window == null || window.type == PageWindowType.APPLICATION || window.type == PageWindowType.SYSTEM)
+    }.groupBy { node ->
+        // 旧采集器没有窗口 ID，至少按节点来源包名隔离。
+        node.window to (node.window?.packageName ?: node.packageName.ifBlank { snapshot.packageName })
+    }
+    for ((source, nodes) in windows) {
+        if (nodes.any { it.password }) return "请先离开密码输入页面"
+        val page = snapshot.copy(packageName = source.second, nodes = nodes)
+        PageRecognizer.recognizeHighRisk(page)?.let { return it.blockReason ?: it.title }
+    }
+    return null
+}
 
 private const val securaPackage = "com.stuteam.secura"
 private val spacing = Regex("\\s+")

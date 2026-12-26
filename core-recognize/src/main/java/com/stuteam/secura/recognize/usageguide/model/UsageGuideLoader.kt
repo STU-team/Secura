@@ -27,6 +27,11 @@ object UsageGuideLoader {
         require(source.substringAfterLast('/').substringAfterLast('\\') == "$id.json") {
             "文件名必须为 $id.json"
         }
+        val category = root.enum<UsageGuideCategory>("category")
+        val folder = source.replace('\\', '/').substringBeforeLast('/', "").substringAfterLast('/')
+        if (folder.isNotEmpty()) {
+            require(folder == category.name.lowercase()) { "文件目录与 category 不一致" }
+        }
         val mode = root.enum<TeachingMode>("mode")
         val steps = root.array("steps").mapIndexed { index, element ->
             try {
@@ -47,7 +52,7 @@ object UsageGuideLoader {
         }
         GuideLoadResult.Loaded(
             UsageGuide(
-                id, root.string("title"), root.enum("category"), root.enum("wave"), mode,
+                id, root.string("title"), category, root.enum("wave"), mode,
                 root.id("appProfile"), root.string("targetPackage"), steps
             )
         )
@@ -63,6 +68,9 @@ object UsageGuideLoader {
     fun loadCatalog(sources: Map<String, String>): GuideLoadResult<List<UsageGuide>> {
         val guides = linkedMapOf<String, UsageGuide>()
         for ((source, json) in sources) {
+            // A 的入口目录只描述卡片，不包含练习步骤。
+            val path = source.replace('\\', '/')
+            if (path == "catalog.json" || path.endsWith("/guides/catalog.json") || path == "guides/catalog.json") continue
             when (val result = load(source, json)) {
                 is GuideLoadResult.Invalid -> return result
                 is GuideLoadResult.Loaded -> {
@@ -97,12 +105,17 @@ object UsageGuideLoader {
             require(action != null) { "真实 App 练习步骤必须配置 action" }
             require(targets.isNotEmpty() || action.type == ActionType.SWIPE) { "该动作必须配置 target" }
         }
-        if (action != null && mode != TeachingMode.KNOWLEDGE) {
-            val labels = targets.flatMap { it.texts + it.descs + it.resourceIds }
+        if (success is SuccessCondition.SliderReached) {
+            require(action?.type == ActionType.DRAG && (action.targetProgress ?: -1.0) >= success.minProgress) {
+                "滑块示范进度不得低于验收进度"
+            }
+        }
+        if (mode != TeachingMode.KNOWLEDGE) {
+            val labels = targets.flatMap { it.texts + it.descs + it.resourceIds }.map { it.filterNot(Char::isWhitespace) }
             require(labels.none { sensitiveTarget.containsMatchIn(it) }) {
                 "目标包含密码、验证码或支付确认"
             }
-            require(listOf(full, short).none { sensitiveInstruction.containsMatchIn(it) }) {
+            require(listOf(full, short).none { sensitiveInstruction.containsMatchIn(it.filterNot(Char::isWhitespace)) }) {
                 "提示包含密码、验证码或支付操作"
             }
         }
