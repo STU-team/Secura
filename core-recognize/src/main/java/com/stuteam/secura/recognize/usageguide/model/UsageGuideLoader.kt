@@ -105,6 +105,11 @@ object UsageGuideLoader {
             require(action != null) { "真实 App 练习步骤必须配置 action" }
             require(targets.isNotEmpty() || action.type == ActionType.SWIPE) { "该动作必须配置 target" }
         }
+        if (success is SuccessCondition.PageMatch && success.screenTimeoutMs != null) {
+            require(action?.type == ActionType.TAP && targets.singleOrNull()?.texts?.size == 1) {
+                "息屏选择需要明确的时长选项"
+            }
+        }
         if (success == SuccessCondition.PhotoSaved) {
             require(action?.type == ActionType.TAP && targets.isNotEmpty()) {
                 "拍照步骤需要明确的快门点击目标"
@@ -172,7 +177,10 @@ object UsageGuideLoader {
     }
 
     private fun success(json: JsonObject): SuccessCondition = when (val type = json.string("type")) {
-        "PAGE_MATCH" -> SuccessCondition.PageMatch(page(json.required("page").objectValue("success.page")))
+        "PAGE_MATCH" -> SuccessCondition.PageMatch(
+            page(json.required("page").objectValue("success.page")),
+            json.optionalLong("screenTimeoutMs")?.also { require(it > 0) { "息屏时长必须为正数" } }
+        )
         "TEXT_APPEARED" -> SuccessCondition.TextAppeared(json.strings("texts").also {
             require(it.isNotEmpty()) { "TEXT_APPEARED 必须配置 texts" }
         })

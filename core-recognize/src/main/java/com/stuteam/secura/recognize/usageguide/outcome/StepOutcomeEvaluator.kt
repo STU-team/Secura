@@ -55,16 +55,38 @@ object StepOutcomeEvaluator {
             ) return StepOutcome.WAITING
             val baseline = fontScaleAtStart ?: previousScale
             if (!baseline.isFinite()) return StepOutcome.WAITING
+            val confirmed = if (action != null) {
+                action.action == ObservedAction.CLICK && action.targetMatched && action.packageName == profile.packageName
+            } else {
+                // ColorOS 重建设置窗口时，可能收不到「应用」的点击回调。
+                // 仅在本轮已进入预览、确实回到了显示设置且系统字号已改变时接受。
+                fontScaleAtStart != null && profile.returnedToDisplay(after, screen)
+            }
             return completedIf(
-                action?.action == ObservedAction.CLICK && action.targetMatched &&
-                    action.packageName == profile.packageName && profile.pendingApply(beforeNodes, screen) != null &&
-                    appliedScale != previousScale && appliedScale != baseline
+                confirmed && profile.pendingApply(beforeNodes, screen) != null &&
+                    appliedScale > 0 && previousScale > 0 && appliedScale != previousScale && appliedScale != baseline
             )
         }
         if (success is SuccessCondition.PageMatch) {
             val destinationBefore = PageStepMatcher.matchingNodes(success.page, before, screen)
             val destinationAfter = PageStepMatcher.matchingNodes(success.page, after, screen)
-            return completedIf(destinationBefore == null && destinationAfter != null)
+            if (destinationBefore != null || destinationAfter == null) return StepOutcome.WAITING
+            val duration = success.screenTimeoutMs ?: return StepOutcome.COMPLETED
+            val previous = before.screenTimeoutMs ?: return StepOutcome.WAITING
+            val label = step.targets.singleOrNull()?.texts?.singleOrNull()?.normalized() ?: return StepOutcome.WAITING
+            // ColorOS 单选弹窗消失得很快，可能没有点击事件。此时要求原选中项和新目标行均可核对。
+            val selected = if (action != null) {
+                action.action == ObservedAction.CLICK && action.targetMatched && action.packageName == after.packageName
+            } else {
+                val target = beforeTarget?.bounds ?: return StepOutcome.WAITING
+                val radios = beforeNodes.filter { it.checkable && it.className == "android.widget.RadioButton" }
+                val aligned = radios.singleOrNull { it.bounds.top < target.bottom && it.bounds.bottom > target.top }
+                aligned?.checked == false && radios.count { it.checked } == 1
+            }
+            return completedIf(
+                selected && previous > 0 && previous != duration && after.screenTimeoutMs == duration &&
+                    before.packageName == after.packageName && destinationAfter.count { it.hasLabel(label) } == 1
+            )
         }
 
         if (before.packageName != after.packageName) return StepOutcome.WAITING

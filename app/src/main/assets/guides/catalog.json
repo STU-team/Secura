@@ -213,7 +213,7 @@
     },
     {
       "id": "sys_lock_timeout",
-      "title": "调整锁屏时间",
+      "title": "设置自动息屏",
       "category": "setting",
       "form": "FULL",
       "wave": "P2",
@@ -222,7 +222,7 @@
       "targetLabel": "手机设置",
       "launchKind": "package",
       "launchTarget": "com.android.settings",
-      "summary": "把休眠时间调长一点",
+      "summary": "选择屏幕多久后自动熄灭",
       "preparation": ["进入显示与亮度里的休眠或自动锁屏选项"],
       "safetyNote": "不建议选永不休眠，避免忘记锁屏耗电或他人误碰。"
     },

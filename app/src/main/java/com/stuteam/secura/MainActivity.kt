@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var accessibilityHint: TextView
     private lateinit var permissionPanel: LinearLayout
     private var permissionExpanded = false
+    private var lastAccessibilityStatus: Int? = null
 
     private val wakePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -69,7 +70,17 @@ class MainActivity : AppCompatActivity() {
             refreshWake()
         }
 
+        permissionExpanded = savedInstanceState?.getBoolean("permissionExpanded") ?: false
         permissionPanel = findViewById(R.id.permissionPanel)
+        val header = findViewById<LinearLayout>(R.id.homeHeader)
+        val config = resources.configuration
+        if (config.screenWidthDp < 140 * config.fontScale + 100) {
+            header.orientation = LinearLayout.VERTICAL
+            findViewById<View>(R.id.brandMark).visibility = View.GONE
+            findViewById<TextView>(R.id.brandName).layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
         findViewById<View>(R.id.permissionStrip).setOnClickListener {
             permissionExpanded = !permissionExpanded
             renderPermissionStrip()
@@ -80,15 +91,19 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.navProfile).setOnClickListener {
             startActivity(Intent(this, ProfileActivity::class.java))
         }
-        markNavSelected()
+        UsageGuideUi.selectTab(this, home = true)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("permissionExpanded", permissionExpanded)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
         super.onResume()
-        renderRecentSection()
         refreshStatus()
         refreshWake()
-        handler.postDelayed(wakeTick, 600)
+        handler.postDelayed(wakeTick, 1200)
     }
 
     override fun onPause() {
@@ -101,7 +116,7 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             refreshStatus()
             refreshWake()
-            handler.postDelayed(this, 800)
+            handler.postDelayed(this, 1500)
         }
     }
 
@@ -109,51 +124,24 @@ class MainActivity : AppCompatActivity() {
         val visible = UsageGuideCatalog.visibleGuides(this, BuildConfig.DEBUG)
 
         val popular = visible.filter { it.popular }.ifEmpty { visible.take(6) }.take(6)
-        val popularContainer = findViewById<LinearLayout>(R.id.popularContainer)
-        popularContainer.removeAllViews()
-        popular.forEach { item ->
-            val card = UsageGuideUi.popularCard(this, item) { openDetail(item.id) }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            lp.topMargin = UsageGuideUi.dp(this, 10)
-            popularContainer.addView(card, lp)
+        val popularTitle = findViewById<TextView>(R.id.popularTitle)
+        val categoryTitle = findViewById<TextView>(R.id.categoryTitle)
+        if (visible.isEmpty()) {
+            popularTitle.setText(R.string.guide_empty)
+            categoryTitle.visibility = View.GONE
         }
-
-        val categories = GuideCategory.entries
-        val categoryViews = categories.map { category ->
+        UsageGuideUi.showPopular(findViewById(R.id.popularContainer), popular, ::openDetail)
+        val categories = findViewById<LinearLayout>(R.id.categoryContainer)
+        categories.removeAllViews()
+        for (category in GuideCategory.entries) {
             val count = visible.count { it.category == category }
-            UsageGuideUi.categoryCard(this, category, count) {
+            if (count == 0) continue
+            UsageGuideUi.addRow(categories, UsageGuideUi.categoryCard(this, category, count) {
                 startActivity(
                     Intent(this, GuideListActivity::class.java)
                         .putExtra(GuideListActivity.EXTRA_CATEGORY, category.key)
                 )
-            }
-        }
-        val categoryContainer = findViewById<LinearLayout>(R.id.categoryContainer)
-        categoryContainer.removeAllViews()
-        UsageGuideUi.addTwoColumnRows(this, categoryContainer, categoryViews, rowMarginTopDp = 10)
-    }
-
-    private fun renderRecentSection() {
-        val recent = UsageGuideCatalog.recent(this, BuildConfig.DEBUG, limit = 2)
-        val section = findViewById<View>(R.id.recentSection)
-        val container = findViewById<LinearLayout>(R.id.recentContainer)
-        container.removeAllViews()
-        if (recent.isEmpty()) {
-            section.visibility = View.GONE
-            return
-        }
-        section.visibility = View.VISIBLE
-        recent.forEach { item ->
-            val card = UsageGuideUi.guideRowCard(this, item) { openDetail(item.id) }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            lp.bottomMargin = UsageGuideUi.dp(this, 10)
-            container.addView(card, lp)
+            })
         }
     }
 
@@ -165,39 +153,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderPermissionStrip() {
+        val label = lastAccessibilityStatus ?: R.string.guide_enable
+        val ready = label == R.string.guide_perm_ready_summary
+        val tint = ContextCompat.getColor(this, if (ready) R.color.guide_ink else R.color.status_pending)
         val strip = findViewById<LinearLayout>(R.id.permissionStrip)
-        val summary = findViewById<TextView>(R.id.permissionSummary)
-        val action = findViewById<TextView>(R.id.permissionStripAction)
-        val missingCount = PermissionType.entries.count { !PermissionChecker.isGranted(this, it) }
-
-        strip.setBackgroundResource(
-            if (missingCount == 0) R.drawable.bg_permission_ready else R.drawable.bg_permission_pending
-        )
-        summary.text = if (missingCount == 0) {
-            getString(R.string.guide_perm_ready_summary)
-        } else {
-            getString(R.string.guide_perm_missing_summary, missingCount)
+        strip.setBackgroundResource(if (ready) R.drawable.bg_permission_ready else R.drawable.bg_permission_pending)
+        val action = getString(if (permissionExpanded) R.string.guide_perm_collapse else R.string.guide_perm_expand)
+        strip.contentDescription = getString(R.string.guide_permission_action, getString(label), action)
+        findViewById<TextView>(R.id.permissionSummary).apply {
+            setText(label)
+            setTextColor(tint)
         }
-        action.text = if (permissionExpanded) {
-            getString(R.string.guide_perm_collapse)
-        } else {
-            getString(R.string.guide_perm_expand)
+        findViewById<ImageView>(R.id.permissionStripAction).apply {
+            rotation = if (permissionExpanded) -90f else 90f
+            setColorFilter(tint)
         }
         permissionPanel.visibility = if (permissionExpanded) View.VISIBLE else View.GONE
-    }
-
-    private fun markNavSelected() {
-        tintNav(R.id.navHomeIcon, R.id.navHomeText, true)
-        tintNav(R.id.navProfileIcon, R.id.navProfileText, false)
-    }
-
-    private fun tintNav(iconId: Int, textId: Int, selected: Boolean) {
-        val color = ContextCompat.getColor(
-            this,
-            if (selected) R.color.brand_deep else R.color.text_muted
-        )
-        findViewById<ImageView>(iconId).setColorFilter(color)
-        findViewById<TextView>(textId).setTextColor(color)
     }
 
     private fun toggleAccessibility() {
@@ -218,7 +189,16 @@ class MainActivity : AppCompatActivity() {
         val enabled = PermissionChecker.isGranted(this, PermissionType.ACCESSIBILITY)
         val active = enabled && SecuraAccessibilityService.instance != null
         accessibilityToggle.isChecked = active
-        accessibilityHint.setText(
+        val status = when {
+            active -> R.string.guide_perm_ready_summary
+            enabled -> R.string.guide_reconnect
+            else -> R.string.guide_enable
+        }
+        if (status != lastAccessibilityStatus) {
+            lastAccessibilityStatus = status
+            renderPermissionStrip()
+        }
+        accessibilityHint.updateLabel(
             when {
                 active -> R.string.home_accessibility_active
                 enabled -> R.string.home_accessibility_disconnected
@@ -228,16 +208,19 @@ class MainActivity : AppCompatActivity() {
         systemPermissionToggles.forEach { (type, toggle) ->
             toggle.isChecked = PermissionChecker.isGranted(this, type)
         }
-        renderPermissionStrip()
+    }
+
+    private fun TextView.updateLabel(id: Int) {
+        val label = getString(id)
+        if (text.toString() != label) text = label
     }
 
     private fun refreshWake() {
-        val accessibilityActive = SecuraAccessibilityService.instance != null &&
-            PermissionChecker.isGranted(this, PermissionType.ACCESSIBILITY)
+        val accessibilityActive = accessibilityToggle.isChecked && SecuraAccessibilityService.instance != null
         val listening = VoiceWakeService.listening
         voiceToggle.isChecked = listening
         voiceToggle.isEnabled = accessibilityActive || listening
-        voiceStatus.setText(
+        voiceStatus.updateLabel(
             when {
                 listening -> R.string.wake_voice_listening
                 !accessibilityActive -> R.string.wake_need_accessibility

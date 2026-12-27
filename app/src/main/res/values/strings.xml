@@ -138,8 +138,8 @@
     <string name="family_error_taken">这个家庭里两个身份都有人了</string>
     <string name="role_elder">老人</string>
     <string name="role_child">子女</string>
-    <string name="home_accessibility_enable_hint">开启时前往系统设置授权</string>
-    <string name="home_accessibility_disconnected">服务未连接，请重新开启无障碍</string>
+    <string name="home_accessibility_enable_hint">开启后才能看到跟练提示</string>
+    <string name="home_accessibility_disconnected">请在系统设置中关闭后再开启</string>
     <string name="home_accessibility_active">无障碍服务已开启</string>
     <string name="home_voice_toggle">语音唤醒</string>
     <string name="home_voice_hint">普通话或粤语喊小安小安，开启引导</string>
@@ -164,11 +164,16 @@
     <string name="guide_recent_title">最近看过</string>
     <string name="guide_popular_title">常用功能</string>
     <string name="guide_popular_subtitle">点开直接练</string>
-    <string name="guide_all_categories">功能分类</string>
+    <string name="guide_all_categories">全部分类</string>
     <string name="guide_category_summary_format">共 %1$d 项</string>
-    <string name="guide_perm_ready_summary">引导权限已就绪</string>
-    <string name="guide_perm_missing_summary">引导权限还差 %1$d 项</string>
+    <string name="guide_perm_ready_summary">引导已开启</string>
+    <string name="guide_brand">安引</string>
+    <string name="guide_chevron">›</string>
+    <string name="guide_reconnect">重新连接</string>
+    <string name="guide_enable">开启引导</string>
+    <string name="guide_permission_action">%1$s，%2$s权限设置</string>
+    <string name="guide_empty">课程正在准备中</string>
+    <string name="guide_preview">课程预览，暂不能跟练</string>
+    <string name="guide_self">只做提示，由您自己操作</string>
+    <string name="guide_timeout_summary">点「自动息屏」，练习设为 %1$d 分钟。选中后立即生效。</string>
 </resources>
-
-
-

@@ -1,6 +1,5 @@
 package com.stuteam.secura
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -15,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.stuteam.secura.permission.PermissionChecker
 import com.stuteam.secura.permission.PermissionType
 import com.stuteam.secura.access.SecuraAccessibilityService
+import com.stuteam.secura.recognize.usageguide.match.ColorOsTimeoutProfile
 import com.stuteam.secura.usageguide.GuideForm
 import com.stuteam.secura.usageguide.UsageGuideCatalog
 import com.stuteam.secura.usageguide.UsageGuideItem
@@ -39,7 +39,6 @@ class GuideDetailActivity : AppCompatActivity() {
         item = found
         UsageGuideCatalog.markOpened(this, item.id)
         findViewById<android.view.View>(R.id.guideDetailBack).setOnClickListener { finish() }
-        renderContent()
     }
 
     override fun onResume() {
@@ -54,7 +53,12 @@ class GuideDetailActivity : AppCompatActivity() {
         content.addView(UsageGuideUi.text(this, item.title, 27f, R.color.text_primary, true))
 
         val tipCard = cardContainer(accent = false)
-        tipCard.addView(UsageGuideUi.text(this, item.summary, 21f, R.color.text_primary, true))
+        val summary = if (item.id == ColorOsTimeoutProfile.GUIDE_ID) {
+            val initial = Settings.System.getLong(contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, -1L)
+            val minutes = if (initial == ColorOsTimeoutProfile.TWO_MINUTES) 5 else 2
+            getString(R.string.guide_timeout_summary, minutes)
+        } else item.summary
+        tipCard.addView(UsageGuideUi.text(this, summary, 21f, R.color.text_primary, true))
         content.addView(tipCard, marginLp(top = 18, bottom = 12))
 
         if (item.form != GuideForm.FULL) {
@@ -79,6 +83,10 @@ class GuideDetailActivity : AppCompatActivity() {
         )
 
         val guideReady = canRunGuide()
+        if (item.id == "sys_font_size" || item.id == ColorOsTimeoutProfile.GUIDE_ID) {
+            content.addView(UsageGuideUi.text(this, getString(R.string.guide_self), 17f, R.color.guide_ink),
+                marginLp(bottom = 12))
+        }
         if (!guideReady && buildTargetIntent() != null) {
             content.addView(
                 UsageGuideUi.text(this, "需开启无障碍权限后开始跟练", 16f, R.color.status_pending, true),
@@ -149,10 +157,10 @@ class GuideDetailActivity : AppCompatActivity() {
     private fun canResolveLaunchIntent(): Boolean = buildTargetIntent() != null
 
     private fun buildTargetIntent(): Intent? = when {
-        item.id == "sys_font_size" ->
-            Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        item.id == "sys_font_size" || item.id == ColorOsTimeoutProfile.GUIDE_ID ->
+            Intent(Settings.ACTION_DISPLAY_SETTINGS)
         item.id == "sys_wifi" ->
-            Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Intent(Settings.ACTION_WIFI_SETTINGS)
         item.launchKind == "package" -> {
             if (item.launchTarget.isBlank()) null
             else packageManager.getLaunchIntentForPackage(item.launchTarget)?.apply {
@@ -187,21 +195,6 @@ class GuideDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun launchTargetApp() {
-        val intent = buildTargetIntent()
-        if (intent == null) {
-            Toast.makeText(this, "请手动打开：${shortTargetName()}", Toast.LENGTH_SHORT).show()
-            return
-        }
-        try {
-            startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.guide_launch_missing, Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, R.string.guide_launch_failed, Toast.LENGTH_SHORT).show()
-        }
-    }
-
     private fun openPermissionSettings() {
         runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             .onFailure {
@@ -233,10 +226,11 @@ class GuideDetailActivity : AppCompatActivity() {
     private fun makeActionButton(label: String, primary: Boolean, onClick: () -> Unit): TextView =
         TextView(this).apply {
             text = label
-            textSize = 20f
-            maxLines = 1
+            textSize = 22f
+            val pad = UsageGuideUi.dp(this@GuideDetailActivity, 12)
+            setPadding(pad, pad, pad, pad)
             gravity = Gravity.CENTER
-            minimumHeight = UsageGuideUi.dp(this@GuideDetailActivity, 56)
+            minimumHeight = UsageGuideUi.dp(this@GuideDetailActivity, 64)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(
                 ContextCompat.getColor(
@@ -246,7 +240,7 @@ class GuideDetailActivity : AppCompatActivity() {
             )
             background = ContextCompat.getDrawable(
                 this@GuideDetailActivity,
-                if (primary) R.drawable.btn_primary else R.drawable.btn_secondary
+                if (primary) R.drawable.bg_guide_action else R.drawable.btn_secondary
             )
             isClickable = true
             isFocusable = true

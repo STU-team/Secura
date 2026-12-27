@@ -6,10 +6,11 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
-import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import com.stuteam.secura.usageguide.UsageGuideCatalog
+import com.stuteam.secura.usageguide.UsageGuideUi
 import com.stuteam.secura.access.SecuraAccessibilityService
 import com.stuteam.secura.account.AccountStore
 import com.stuteam.secura.guard.GuardController
@@ -69,13 +70,14 @@ class ProfileActivity : AppCompatActivity() {
             )
         }
 
-        markSelected(homeSelected = false)
+        UsageGuideUi.selectTab(this, home = false)
         setUpDebugPanel()
     }
 
     override fun onResume() {
         super.onResume()
         renderAccount()
+        renderRecent()
     }
 
     /** 未登录只显示一行提示；登录后显示号码、家庭状态和退出入口 */
@@ -83,6 +85,7 @@ class ProfileActivity : AppCompatActivity() {
         val phone = store.currentPhone()
         if (phone == null) {
             accountName.setText(R.string.profile_not_login)
+            accountHint.visibility = View.VISIBLE
             accountHint.setText(R.string.profile_login_entry)
             familyHint.text = ""
             logoutText.visibility = View.GONE
@@ -125,18 +128,16 @@ class ProfileActivity : AppCompatActivity() {
         }
     }
 
-    /** 选中的一侧用深雾绿，另一侧退到灰，靠颜色而不是下划线区分 */
-    private fun markSelected(homeSelected: Boolean) {
-        tint(R.id.navHomeIcon, R.id.navHomeText, homeSelected)
-        tint(R.id.navProfileIcon, R.id.navProfileText, !homeSelected)
-    }
-
-    private fun tint(iconId: Int, textId: Int, selected: Boolean) {
-        val color = ContextCompat.getColor(
-            this,
-            if (selected) R.color.brand_deep else R.color.text_muted
-        )
-        findViewById<ImageView>(iconId).setColorFilter(color)
-        findViewById<TextView>(textId).setTextColor(color)
+    private fun renderRecent() {
+        val recent = UsageGuideCatalog.recent(this, BuildConfig.DEBUG, limit = 2)
+        findViewById<View>(R.id.recentSection).visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
+        val container = findViewById<LinearLayout>(R.id.recentContainer)
+        container.removeAllViews()
+        recent.forEach { item ->
+            UsageGuideUi.addRow(container, UsageGuideUi.guideRowCard(this, item) {
+                startActivity(Intent(this, GuideDetailActivity::class.java)
+                    .putExtra(GuideDetailActivity.EXTRA_GUIDE_ID, item.id))
+            })
+        }
     }
 }

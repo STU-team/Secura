@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Secura" parent="Theme.AppCompat.Light.NoActionBar">
+    <style name="Theme.Secura.Base" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@drawable/bg_screen_wash</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="colorAccent">@color/brand</item>
         <item name="colorPrimary">@color/brand</item>
         <item name="colorPrimaryDark">@color/screen_bg</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
+    </style>
+    <style name="Theme.Secura" parent="Theme.Secura.Base">
+        <item name="android:navigationBarColor">@color/brand_deep</item>
     </style>
 </resources>
