@@ -153,8 +153,8 @@
         ]
       },
       "timeoutMs": 20000,
-      "hintFull": "按住圆点往右拖，看字变大",
-      "hintShort": "往右拖，把字调大",
+      "hintFull": "拖动滑块，预览合适的字号",
+      "hintShort": "拖动滑块选字号",
       "onWrong": "STAY_CURRENT_STEP"
     }
   ]
