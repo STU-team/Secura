@@ -268,13 +268,15 @@ class UsageGuideSession(private val service: AccessibilityService) {
         renderStep(target, step.hint, target != null)
     }
 
-    private fun renderStep(target: Rect?, hint: String, shield: Boolean, extra: Rect? = null) {
+    private fun renderStep(
+        target: Rect?, hint: String, shield: Boolean, extra: Rect? = null, preview: Rect? = null
+    ) {
         lastTarget = target
         touchHoles = listOfNotNull(target, extra)
         shieldActive = shield
         val chosenBarTop = positionBar(target)
         val barH = if ((barView?.height ?: 0) > 0) barView!!.height else dp(60)
-        canvasView?.setStep(touchHoles, hint, chosenBarTop, chosenBarTop + barH, fontGuide != null)
+        canvasView?.setStep(touchHoles, hint, chosenBarTop, chosenBarTop + barH, fontGuide != null, preview)
         updateTouchShields(touchHoles, shield)
     }
 
@@ -561,7 +563,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 else -> result?.actionHint ?: step?.hintShort ?: "请打开显示与亮度"
             },
             true,
-            extra = if (apply && slider != null) rect else null
+            extra = if (apply && slider != null) rect else null,
+            preview = if (step?.id == "increase_font_size") {
+                nodes.singleOrNull { it.resourceId == "com.android.settings:id/preview_pager" }?.bounds?.let {
+                    Rect(it.left, it.top, it.right, it.bottom)
+                }
+            } else null
         )
     }
 
@@ -634,13 +641,15 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
     private var barTopScreen: Int = 0
     private var barBottomScreen: Int = 0
     private var preferHintNearBar = false
+    private var previewOnly: Rect? = null
 
-    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preferNearBar: Boolean) {
+    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preferNearBar: Boolean, preview: Rect?) {
         targets = newTargets.map { Rect(it) }
         hint = newHint
         barTopScreen = barTopY
         barBottomScreen = barBottomY
         preferHintNearBar = preferNearBar
+        previewOnly = preview?.let { Rect(it) }
         invalidate()
     }
 
@@ -659,6 +668,8 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         }
         canvas.save()
         holes.forEach { canvas.clipOutRect(it) }
+        val preview = previewOnly?.let { RectF(it).apply { offset(-loc[0].toFloat(), -loc[1].toFloat()) } }
+        preview?.let { canvas.clipOutRect(it) }
         canvas.drawRect(0f, 0f, w, h, maskPaint)
         canvas.restore()
         holes.forEach {
@@ -666,10 +677,10 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
             canvas.drawRoundRect(it, 16f * density, 16f * density, outerBorderPaint)
         }
         val union = holes.firstOrNull()?.let { RectF(it).apply { holes.drop(1).forEach { rect -> union(rect) } } }
-        drawBubble(canvas, w, h, union)
+        drawBubble(canvas, w, h, union, preview)
     }
 
-    private fun drawBubble(canvas: Canvas, w: Float, h: Float, hole: RectF?) {
+    private fun drawBubble(canvas: Canvas, w: Float, h: Float, hole: RectF?, preview: RectF?) {
         if (hint.isEmpty()) return
         val padH = 20f * density
         val padV = 14f * density
@@ -700,13 +711,14 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         }
         val candidates = listOfNotNull(
             preferred.coerceIn(minTop, maxTop),
-            hole?.let { it.bottom + gap },
+            hole?.let { it.bottom + gap }, preview?.let { it.bottom + gap },
             barBottom + gap, barTop - gap - bh, minTop, maxTop
         )
         val top = candidates.firstOrNull { y ->
             y in minTop..maxTop &&
                 (y + bh <= barTop - gap || y >= barBottom + gap) &&
-                (hole == null || y + bh <= hole.top - gap || y >= hole.bottom + gap)
+                (hole == null || y + bh <= hole.top - gap || y >= hole.bottom + gap) &&
+                (preview == null || y + bh <= preview.top - gap || y >= preview.bottom + gap)
         } ?: return
         val centerX = if (hole != null) hole.centerX() else w / 2f
         val minLeft = 24f * density
