@@ -62,7 +62,7 @@ object PageStepMatcher {
             }
             return result.copy(
                 pageMatched = true, targetFound = true, targetRect = target.bounds, actionType = ActionType.DRAG,
-                actionHint = "向右拖动，把字体调大", sliderStatus = SliderGuideStatus.UNAVAILABLE,
+                actionHint = "拖动滑块，选择合适字号", sliderStatus = SliderGuideStatus.UNAVAILABLE,
                 confidence = target.confidence
             )
         }

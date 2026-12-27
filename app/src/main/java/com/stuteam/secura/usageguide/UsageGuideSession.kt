@@ -1,6 +1,7 @@
 package com.stuteam.secura.usageguide
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -24,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.stuteam.secura.MainActivity
 import com.stuteam.secura.R
 import com.stuteam.secura.guard.GuardController
 import com.stuteam.secura.guide.GuideTouchRegions
@@ -234,6 +236,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
 
     private fun finishGuide() {
         release()
+        val home = Intent(service, MainActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        )
+        service.startActivity(home)
         Toast.makeText(service, "这次练习完成", Toast.LENGTH_SHORT).show()
     }
 

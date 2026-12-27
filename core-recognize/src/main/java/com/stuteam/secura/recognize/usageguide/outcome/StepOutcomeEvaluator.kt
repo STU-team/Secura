@@ -58,7 +58,7 @@ object StepOutcomeEvaluator {
             return completedIf(
                 action?.action == ObservedAction.CLICK && action.targetMatched &&
                     action.packageName == profile.packageName && profile.pendingApply(beforeNodes, screen) != null &&
-                    appliedScale > maxOf(previousScale, baseline)
+                    appliedScale != previousScale && appliedScale != baseline
             )
         }
         if (success is SuccessCondition.PageMatch) {

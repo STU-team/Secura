@@ -319,6 +319,13 @@ class UsageGuidePracticeTest {
             StepOutcomeEvaluator.evaluate(step, largerPreview, largerApplied, viewport, applyClick, 1.15f))
         assertEquals(StepOutcome.WAITING,
             StepOutcomeEvaluator.evaluate(step, largerPreview, largerApplied, viewport, applyClick, 1.3f))
+        val smallerPreview = preview.copy(systemFontScale = 1.6f)
+        assertEquals(StepOutcome.WAITING,
+            StepOutcomeEvaluator.evaluate(step, smallerPreview, smallerPreview, viewport, applyClick, 1.6f))
+        assertEquals(StepOutcome.WAITING,
+            StepOutcomeEvaluator.evaluate(step, smallerPreview, display, viewport, fontScaleAtStart = 1.6f))
+        assertEquals(StepOutcome.COMPLETED,
+            StepOutcomeEvaluator.evaluate(step, smallerPreview, display, viewport, applyClick, 1.6f))
     }
 
     @Test
