@@ -1,0 +1,91 @@
+{
+  "id": "camera_photo",
+  "title": "拍一张照片并查看",
+  "category": "media",
+  "wave": "P1",
+  "mode": "FULL",
+  "appProfile": "realme_coloros_camera",
+  "targetPackage": "com.oppo.camera",
+  "steps": [
+    {
+      "id": "take_photo",
+      "page": {
+        "packages": [
+          "com.oppo.camera"
+        ],
+        "allTexts": [
+          "照片"
+        ],
+        "forbiddenTexts": [
+          "视频",
+          "录像"
+        ]
+      },
+      "target": {
+        "resourceIds": [
+          "com.oppo.camera:id/shutter_button"
+        ],
+        "classNames": [
+          "android.widget.ImageView"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PHOTO_SAVED"
+      },
+      "timeoutMs": 25000,
+      "hintFull": "选照片模式，点底部圆形快门",
+      "hintShort": "点圆形快门",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "view_photo",
+      "page": {
+        "packages": [
+          "com.oppo.camera"
+        ],
+        "allTexts": [
+          "照片"
+        ],
+        "forbiddenTexts": [
+          "视频",
+          "录像"
+        ]
+      },
+      "target": {
+        "descs": [
+          "缩略图",
+          "查看照片",
+          "最近照片"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.coloros.gallery3d"
+          ],
+          "requiredTargets": [
+            {
+              "resourceIds": [
+                "com.coloros.gallery3d:id/picture_root_view"
+              ]
+            }
+          ]
+        }
+      },
+      "timeoutMs": 25000,
+      "hintFull": "点左下角照片缩略图",
+      "hintShort": "点左下角缩略图",
+      "onWrong": "STAY_CURRENT_STEP",
+      "canStartHere": false
+    }
+  ]
+}

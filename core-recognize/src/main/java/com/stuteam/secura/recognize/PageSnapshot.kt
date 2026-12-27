@@ -7,7 +7,9 @@ data class PageSnapshot(
     val isGameCategory: Boolean = false,
     val systemFontScale: Float? = null,
     val userBrightness: UserBrightness? = null,
-    val mediaVolume: MediaVolume? = null
+    val mediaVolume: MediaVolume? = null,
+    // 同一跟练会话中已确认保存的本机相机照片数。无可靠信号时留空。
+    val savedCameraPhotoCount: Long? = null
 )
 
 /** 当前模式对应的用户亮度设置值，不能用随环境变化的屏幕输出值代替。 */

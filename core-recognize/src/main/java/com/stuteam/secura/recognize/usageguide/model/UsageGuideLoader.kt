@@ -105,6 +105,11 @@ object UsageGuideLoader {
             require(action != null) { "真实 App 练习步骤必须配置 action" }
             require(targets.isNotEmpty() || action.type == ActionType.SWIPE) { "该动作必须配置 target" }
         }
+        if (success == SuccessCondition.PhotoSaved) {
+            require(action?.type == ActionType.TAP && targets.isNotEmpty()) {
+                "拍照步骤需要明确的快门点击目标"
+            }
+        }
         if (success == SuccessCondition.BrightnessIncreased || success == SuccessCondition.MediaVolumeIncreased) {
             require(action?.type == ActionType.DRAG && action.targetProgress == null && targets.isNotEmpty()) {
                 "亮度和媒体音量练习需要有明确目标的相对拖动"
@@ -135,7 +140,10 @@ object UsageGuideLoader {
         require(packages.isNotEmpty()) { "page.packages 不能为空" }
         return PageCondition(
             packages, json.strings("allTexts"), json.strings("anyTexts"), json.strings("forbiddenTexts"),
-            json.strings("anyMarkers")
+            json.strings("anyMarkers"),
+            json.present("requiredTargets")?.let {
+                json.array("requiredTargets").map { item -> selector(item.objectValue("requiredTargets")) }
+            }.orEmpty()
         )
     }
 
@@ -181,6 +189,7 @@ object UsageGuideLoader {
                 json.array("alternatives").map { item -> selector(item.objectValue("alternatives")) }
             }.orEmpty()
         )
+        "PHOTO_SAVED" -> SuccessCondition.PhotoSaved
         "MEDIA_VOLUME_INCREASED" -> SuccessCondition.MediaVolumeIncreased
         "BRIGHTNESS_INCREASED" -> SuccessCondition.BrightnessIncreased
         "EVENT_CONFIRMED" -> SuccessCondition.EventConfirmed

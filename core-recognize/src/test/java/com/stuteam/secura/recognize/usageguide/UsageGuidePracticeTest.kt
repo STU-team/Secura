@@ -421,6 +421,41 @@ class UsageGuidePracticeTest {
         assertEquals(StepOutcome.WRONG_DIRECTION, StepOutcomeEvaluator.evaluate(step, after, before, screen, drag))
     }
 
+    @Test
+    fun realmeCameraRequiresPhotoModeAndSavedCaptureBeforePreview() {
+        val camera = "com.oppo.camera"
+        val gallery = "com.coloros.gallery3d"
+        val viewport = ScreenRect(0, 0, 720, 1600)
+        val shutterBounds = ScreenRect(282, 1288, 438, 1444)
+        val shutter = node("", shutterBounds).copy(resourceId = "$camera:id/shutter_button",
+            className = "android.widget.ImageView")
+        val photo = PageSnapshot(camera, listOf(node("照片"), shutter), savedCameraPhotoCount = 0)
+        val saved = photo.copy(savedCameraPhotoCount = 1)
+        val video = photo.copy(nodes = listOf(node("视频"), shutter))
+        val guide = (UsageGuideLoader.load("media/camera_photo.json",
+            checkNotNull(javaClass.getResource("/media/camera_photo.json")).readText()
+        ) as GuideLoadResult.Loaded).value
+        val take = guide.steps.first()
+        val click = StepActionEvidence(ObservedAction.CLICK, camera, targetMatched = true)
+        assertEquals(shutterBounds, PageStepMatcher.resolveEntry(guide, photo, viewport)?.targetRect)
+        assertNull(PageStepMatcher.resolveEntry(guide, video, viewport))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(take, photo, photo, viewport, click))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(take, photo, saved, viewport))
+        assertEquals(StepOutcome.WAITING,
+            StepOutcomeEvaluator.evaluate(take, photo.copy(savedCameraPhotoCount = null), saved, viewport, click))
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(take, photo, saved, viewport, click))
+
+        val view = guide.steps.last()
+        assertNull(PageStepMatcher.resolve(guide.id, view, saved, viewport).targetRect)
+        val exposedThumbnail = saved.copy(nodes = saved.nodes + node("").copy(desc = "查看照片"))
+        val album = PageSnapshot(gallery, listOf(node("照片")))
+        val preview = PageSnapshot(gallery, listOf(node("").copy(resourceId = "$gallery:id/picture_root_view")))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(view, saved, preview, viewport))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(view, exposedThumbnail, album, viewport))
+        assertEquals(StepOutcome.COMPLETED,
+            StepOutcomeEvaluator.evaluate(view, exposedThumbnail, preview, viewport))
+    }
+
     private fun snapshot(vararg nodes: PageNode) = PageSnapshot(pkg, nodes.toList())
     private fun node(text: String, bounds: ScreenRect = button) = PageNode(text, "", true, bounds)
 }

@@ -40,7 +40,8 @@ data class PageCondition(
     val allTexts: List<String> = emptyList(),
     val anyTexts: List<String> = emptyList(),
     val forbiddenTexts: List<String> = emptyList(),
-    val anyMarkers: List<String> = emptyList()
+    val anyMarkers: List<String> = emptyList(),
+    val requiredTargets: List<TargetSelector> = emptyList()
 )
 
 data class TargetSelector(
@@ -73,6 +74,7 @@ sealed interface SuccessCondition {
         val alternatives: List<TargetSelector> = emptyList()) : SuccessCondition
     data object BrightnessIncreased : SuccessCondition
     data object MediaVolumeIncreased : SuccessCondition
+    data object PhotoSaved : SuccessCondition
     data object EventConfirmed : SuccessCondition
     data object StopBeforeConfirm : SuccessCondition
 }

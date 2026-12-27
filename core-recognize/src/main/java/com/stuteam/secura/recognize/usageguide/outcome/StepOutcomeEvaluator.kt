@@ -113,6 +113,15 @@ object StepOutcomeEvaluator {
                     relativeDragOutcome(previous.level.toDouble(), current.level.toDouble())
                 }
             }
+            SuccessCondition.PhotoSaved -> {
+                val previous = before.savedCameraPhotoCount
+                val current = after.savedCameraPhotoCount
+                completedIf(
+                    action?.action == ObservedAction.CLICK && action.targetMatched &&
+                        action.packageName == after.packageName && previous != null && previous >= 0 &&
+                        current != null && current > previous
+                )
+            }
             SuccessCondition.EventConfirmed -> {
                 val expected = when (step.action?.type) {
                     ActionType.TAP, ActionType.TOGGLE -> ObservedAction.CLICK
