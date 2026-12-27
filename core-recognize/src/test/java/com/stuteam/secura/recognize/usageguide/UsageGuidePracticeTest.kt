@@ -330,6 +330,21 @@ class UsageGuidePracticeTest {
         assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(select, options, saved, screen))
     }
 
+    @Test
+    fun colorOsBluetoothSwitchUsesExplicitAccessibleStateOnly() {
+        val bluetoothPackage = "com.coloros.wirelesssettings"
+        val control = PageNode("", "关闭", true, button, packageName = bluetoothPackage,
+            resourceId = "$bluetoothPackage:id/switchWidget", className = "android.widget.Switch")
+        fun read(node: PageNode, activePackage: String = bluetoothPackage) =
+            com.stuteam.secura.recognize.usageguide.match.ColorOsBluetoothProfile.withSwitchState(activePackage, node)
+        assertTrue(read(control).checkable)
+        assertFalse(read(control).checked)
+        assertTrue(read(control.copy(desc = "开启")).checked)
+        assertFalse(read(control.copy(text = "开启")).checkable)
+        assertFalse(read(control.copy(desc = "")).checkable)
+        assertFalse(read(control, pkg).checkable)
+    }
+
     private fun snapshot(vararg nodes: PageNode) = PageSnapshot(pkg, nodes.toList())
     private fun node(text: String, bounds: ScreenRect = button) = PageNode(text, "", true, bounds)
 }

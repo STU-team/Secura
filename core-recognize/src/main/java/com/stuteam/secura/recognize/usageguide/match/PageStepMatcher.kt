@@ -107,7 +107,7 @@ object PageStepMatcher {
         val windows = activeNodes(snapshot).filter { it.bounds.intersect(screen) != null }
             .groupBy { it.window }
         // 不拼接多个窗口的页面证据，同名窗口同时匹配时也不猜。
-        return windows.values.singleOrNull { nodes ->
+        val matched = windows.values.singleOrNull { nodes ->
             val labels = nodes.flatMap { listOf(it.text.normalized(), it.desc.normalized()) }
             fun contains(value: String): Boolean {
                 val expected = value.normalized()
@@ -117,6 +117,11 @@ object PageStepMatcher {
                 (condition.anyTexts.isEmpty() || condition.anyTexts.any(::contains)) &&
                 (condition.anyMarkers.isEmpty() || condition.anyMarkers.any(::contains)) &&
                 condition.forbiddenTexts.none(::contains)
+        } ?: return null
+        return if (condition.allTexts.any { it.normalized() == "蓝牙" }) {
+            matched.map { ColorOsBluetoothProfile.withSwitchState(snapshot.packageName, it) }
+        } else {
+            matched
         }
     }
 }
