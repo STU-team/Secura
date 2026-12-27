@@ -286,9 +286,27 @@ class UsageGuidePracticeTest {
         val step = guide.steps.last()
         val initial = font.copy(rangeMin = 0.0, rangeMax = 4.0, rangeCurrent = 1.0)
         assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(step, page(font), page(font), viewport))
-        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(
             step, page(initial, zoom), page(initial.copy(rangeCurrent = 3.0), zoom), viewport
         ))
+        val apply = ScreenRect(140, 1472, 580, 1536)
+        val preview = page(initial.copy(rangeCurrent = 2.0), zoom,
+            node("中号").copy(resourceId = "$pkg:id/current_font_value"),
+            node("应用", apply).copy(resourceId = "$pkg:id/apply_change", className = "android.widget.Button")
+        ).copy(systemFontScale = 1f)
+        val display = snapshot(node("显示与亮度")).copy(systemFontScale = 1.15f)
+        val applyClick = StepActionEvidence(ObservedAction.CLICK, pkg, targetMatched = true)
+        assertEquals(apply, PageStepMatcher.resolve(guide.id, step, preview, viewport).targetRect)
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(step, preview, preview, viewport, applyClick))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(step, preview, display, viewport))
+        assertEquals(StepOutcome.COMPLETED,
+            StepOutcomeEvaluator.evaluate(step, preview, display, viewport, applyClick))
+        val alreadyApplied = preview.copy(systemFontScale = 1.15f, nodes = preview.nodes.map {
+            if (it.resourceId == "$pkg:id/apply_change") it.copy(text = "已应用") else it
+        })
+        assertNull(PageStepMatcher.resolve(guide.id, step, alreadyApplied, viewport).targetRect)
+        assertEquals(StepOutcome.ALREADY_AT_TARGET,
+            StepOutcomeEvaluator.evaluate(step, alreadyApplied, alreadyApplied, viewport))
     }
 
     private fun snapshot(vararg nodes: PageNode) = PageSnapshot(pkg, nodes.toList())

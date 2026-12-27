@@ -92,5 +92,6 @@ data class StepResolution(
     val blocked: Boolean = false,
     val blockReason: String? = null,
     val haltForGuardedConfirm: Boolean = false,
-    val sliderStatus: SliderGuideStatus? = null
+    val sliderStatus: SliderGuideStatus? = null,
+    val actionHint: String? = null
 )

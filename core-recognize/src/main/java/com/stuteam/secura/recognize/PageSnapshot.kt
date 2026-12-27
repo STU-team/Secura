@@ -4,7 +4,8 @@ package com.stuteam.secura.recognize
 data class PageSnapshot(
     val packageName: String,
     val nodes: List<PageNode>,
-    val isGameCategory: Boolean = false
+    val isGameCategory: Boolean = false,
+    val systemFontScale: Float? = null
 )
 
 enum class PageWindowType { APPLICATION, SYSTEM, INPUT_METHOD, ACCESSIBILITY_OVERLAY, OTHER }

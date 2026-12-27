@@ -8,6 +8,7 @@ import com.stuteam.secura.recognize.RiskLevel
 import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.usageguide.model.ActionType
 import com.stuteam.secura.recognize.usageguide.model.PageCondition
+import com.stuteam.secura.recognize.usageguide.model.SliderGuideStatus
 import com.stuteam.secura.recognize.usageguide.model.StepResolution
 import com.stuteam.secura.recognize.usageguide.model.SuccessCondition
 import com.stuteam.secura.recognize.usageguide.model.TeachingMode
@@ -50,6 +51,25 @@ object PageStepMatcher {
         }
         val action = step.action ?: return result.copy(pageMatched = true)
         val target = TargetLocator.locate(step.targets, nodes, screen)
+        if (target != null && ColorOsFontProfile.matches(step, target.node)) {
+            val profile = ColorOsFontProfile
+            val scale = snapshot.systemFontScale
+            if (scale != null && scale.isFinite() && scale >= profile.mediumFontScale &&
+                profile.showsAppliedMedium(nodes)
+            ) return result.copy(pageMatched = true, sliderStatus = SliderGuideStatus.ALREADY_AT_TARGET)
+            profile.pendingApply(nodes, screen)?.let { apply ->
+                return result.copy(
+                    pageMatched = true, targetFound = true, targetRect = apply.bounds,
+                    actionType = ActionType.TAP, actionPoint = apply.bounds.center(),
+                    actionHint = "点应用，让字号生效", confidence = apply.confidence
+                )
+            }
+            return result.copy(
+                pageMatched = true, targetFound = true, targetRect = target.bounds, actionType = ActionType.DRAG,
+                actionHint = "把字体大小拖到中号", sliderStatus = SliderGuideStatus.UNAVAILABLE,
+                confidence = target.confidence
+            )
+        }
         val state = step.success as? SuccessCondition.NodeState
         if (action.type == ActionType.TOGGLE && state != null) {
             val control = TargetLocator.locate(listOf(state.target), nodes, screen)?.node

@@ -3,6 +3,7 @@ package com.stuteam.secura.recognize.usageguide.outcome
 import com.stuteam.secura.recognize.PageNode
 import com.stuteam.secura.recognize.PageSnapshot
 import com.stuteam.secura.recognize.ScreenRect
+import com.stuteam.secura.recognize.usageguide.match.ColorOsFontProfile
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
 import com.stuteam.secura.recognize.usageguide.match.TargetLocator
 import com.stuteam.secura.recognize.usageguide.match.matchesState
@@ -42,8 +43,23 @@ object StepOutcomeEvaluator {
             } else StepOutcome.WAITING
         }
         val beforeNodes = PageStepMatcher.matchingNodes(step.page, before, screen) ?: return StepOutcome.WAITING
-        if (step.targets.isNotEmpty() && TargetLocator.locate(step.targets, beforeNodes, screen) == null) {
-            return StepOutcome.WAITING
+        val beforeTarget = TargetLocator.locate(step.targets, beforeNodes, screen)
+        if (step.targets.isNotEmpty() && beforeTarget == null) return StepOutcome.WAITING
+        if (beforeTarget != null && ColorOsFontProfile.matches(step, beforeTarget.node)) {
+            val profile = ColorOsFontProfile
+            val previousScale = before.systemFontScale ?: return StepOutcome.WAITING
+            val appliedScale = after.systemFontScale ?: return StepOutcome.WAITING
+            if (!previousScale.isFinite() || !appliedScale.isFinite() ||
+                after.packageName != profile.packageName
+            ) return StepOutcome.WAITING
+            if (previousScale >= profile.mediumFontScale && profile.showsAppliedMedium(beforeNodes)) {
+                return StepOutcome.ALREADY_AT_TARGET
+            }
+            return completedIf(
+                action?.action == ObservedAction.CLICK && action.targetMatched &&
+                    action.packageName == profile.packageName && profile.pendingApply(beforeNodes, screen) != null &&
+                    appliedScale > previousScale && appliedScale >= profile.mediumFontScale
+            )
         }
         if (success is SuccessCondition.PageMatch) {
             val destinationBefore = PageStepMatcher.matchingNodes(success.page, before, screen)
