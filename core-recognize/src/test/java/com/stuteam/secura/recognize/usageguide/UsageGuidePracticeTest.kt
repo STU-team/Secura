@@ -309,6 +309,27 @@ class UsageGuidePracticeTest {
             StepOutcomeEvaluator.evaluate(step, alreadyApplied, alreadyApplied, viewport))
     }
 
+    @Test
+    fun realmeTimeoutRequiresReturnedDisplayWithSelectedDuration() {
+        val timeout = (UsageGuideLoader.load("setting/sys_lock_timeout.json",
+            checkNotNull(javaClass.getResource("/setting/sys_lock_timeout.json")).readText()
+        ) as GuideLoadResult.Loaded).value
+        val settings = snapshot(node("设置"), node("显示与亮度"))
+        val display = snapshot(node("显示与亮度"), node("自动息屏"), node("5 分钟"))
+        val choice = ScreenRect(48, 1154, 138, 1197)
+        val options = snapshot(node("自动息屏"), node("15 秒"), node("30 秒"), node("2 分钟", choice))
+        val saved = snapshot(node("显示与亮度"), node("自动息屏"), node("2 分钟"))
+        assertEquals("open_display", PageStepMatcher.resolveEntry(timeout, settings, screen)?.stepId)
+        assertEquals("open_timeout", PageStepMatcher.resolveEntry(timeout, display, screen)?.stepId)
+        assertEquals(choice, PageStepMatcher.resolveEntry(timeout, options, screen)?.targetRect)
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(timeout.steps[0], settings, display, screen))
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(timeout.steps[1], display, options, screen))
+        val select = timeout.steps.last()
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(select, options, options, screen))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(select, options, display, screen))
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(select, options, saved, screen))
+    }
+
     private fun snapshot(vararg nodes: PageNode) = PageSnapshot(pkg, nodes.toList())
     private fun node(text: String, bounds: ScreenRect = button) = PageNode(text, "", true, bounds)
 }

@@ -1,0 +1,148 @@
+{
+  "id": "sys_lock_timeout",
+  "title": "调整锁屏时间",
+  "category": "setting",
+  "wave": "P2",
+  "mode": "FULL",
+  "appProfile": "coloros_settings",
+  "targetPackage": "com.android.settings",
+  "steps": [
+    {
+      "id": "open_display",
+      "page": {
+        "packages": [
+          "com.android.settings"
+        ],
+        "allTexts": [
+          "设置",
+          "显示与亮度"
+        ],
+        "forbiddenTexts": [
+          "自动息屏"
+        ]
+      },
+      "target": {
+        "texts": [
+          "显示与亮度"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.android.settings"
+          ],
+          "allTexts": [
+            "显示与亮度",
+            "自动息屏"
+          ],
+          "forbiddenTexts": [
+            "15 秒",
+            "30 秒"
+          ]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点显示与亮度",
+      "hintShort": "点显示与亮度",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_timeout",
+      "page": {
+        "packages": [
+          "com.android.settings"
+        ],
+        "allTexts": [
+          "显示与亮度",
+          "自动息屏"
+        ],
+        "forbiddenTexts": [
+          "15 秒",
+          "30 秒"
+        ]
+      },
+      "target": {
+        "texts": [
+          "自动息屏"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.android.settings"
+          ],
+          "allTexts": [
+            "自动息屏",
+            "15 秒",
+            "30 秒",
+            "2 分钟"
+          ],
+          "forbiddenTexts": [
+            "显示与亮度"
+          ]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点自动息屏，查看时长",
+      "hintShort": "点自动息屏",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "choose_timeout",
+      "page": {
+        "packages": [
+          "com.android.settings"
+        ],
+        "allTexts": [
+          "自动息屏",
+          "15 秒",
+          "30 秒",
+          "2 分钟"
+        ],
+        "forbiddenTexts": [
+          "显示与亮度"
+        ]
+      },
+      "target": {
+        "texts": [
+          "2 分钟"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.android.settings"
+          ],
+          "allTexts": [
+            "显示与亮度",
+            "自动息屏",
+            "2 分钟"
+          ],
+          "forbiddenTexts": [
+            "15 秒",
+            "30 秒"
+          ]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点两分钟，返回后核对时长",
+      "hintShort": "选择两分钟",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}
