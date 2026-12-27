@@ -53,10 +53,6 @@ object PageStepMatcher {
         val target = TargetLocator.locate(step.targets, nodes, screen)
         if (target != null && ColorOsFontProfile.matches(step, target.node)) {
             val profile = ColorOsFontProfile
-            val scale = snapshot.systemFontScale
-            if (scale != null && scale.isFinite() && scale >= profile.mediumFontScale &&
-                profile.showsAppliedMedium(nodes)
-            ) return result.copy(pageMatched = true, sliderStatus = SliderGuideStatus.ALREADY_AT_TARGET)
             profile.pendingApply(nodes, screen)?.let { apply ->
                 return result.copy(
                     pageMatched = true, targetFound = true, targetRect = apply.bounds,
@@ -66,7 +62,7 @@ object PageStepMatcher {
             }
             return result.copy(
                 pageMatched = true, targetFound = true, targetRect = target.bounds, actionType = ActionType.DRAG,
-                actionHint = "把字体大小拖到中号", sliderStatus = SliderGuideStatus.UNAVAILABLE,
+                actionHint = "向右拖动，把字体调大", sliderStatus = SliderGuideStatus.UNAVAILABLE,
                 confidence = target.confidence
             )
         }

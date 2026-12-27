@@ -33,7 +33,8 @@ object StepOutcomeEvaluator {
         before: PageSnapshot,
         after: PageSnapshot,
         screen: ScreenRect,
-        action: StepActionEvidence? = null
+        action: StepActionEvidence? = null,
+        fontScaleAtStart: Float? = null
     ): StepOutcome {
         if (riskReason(after) != null || riskReason(before) != null) return StepOutcome.BLOCKED
         val success = step.success
@@ -52,13 +53,12 @@ object StepOutcomeEvaluator {
             if (!previousScale.isFinite() || !appliedScale.isFinite() ||
                 after.packageName != profile.packageName
             ) return StepOutcome.WAITING
-            if (previousScale >= profile.mediumFontScale && profile.showsAppliedMedium(beforeNodes)) {
-                return StepOutcome.ALREADY_AT_TARGET
-            }
+            val baseline = fontScaleAtStart ?: previousScale
+            if (!baseline.isFinite()) return StepOutcome.WAITING
             return completedIf(
                 action?.action == ObservedAction.CLICK && action.targetMatched &&
                     action.packageName == profile.packageName && profile.pendingApply(beforeNodes, screen) != null &&
-                    appliedScale > previousScale && appliedScale >= profile.mediumFontScale
+                    appliedScale > maxOf(previousScale, baseline)
             )
         }
         if (success is SuccessCondition.PageMatch) {

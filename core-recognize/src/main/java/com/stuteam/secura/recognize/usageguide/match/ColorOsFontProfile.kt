@@ -7,7 +7,6 @@ import com.stuteam.secura.recognize.usageguide.model.UsageGuideStep
 
 /** 字体页特征与 RMX3121 / ColorOS 11.1 实测一致时启用。 */
 internal object ColorOsFontProfile {
-    const val mediumFontScale = 1.15f
     const val packageName = "com.android.settings"
     private const val fontValueId = "$packageName:id/current_font_value"
     private const val applyId = "$packageName:id/apply_change"
@@ -25,9 +24,6 @@ internal object ColorOsFontProfile {
             screen
         )
     }
-
-    fun showsAppliedMedium(nodes: List<PageNode>): Boolean =
-        fontLabel(nodes) == "中号" && nodes.any { it.resourceId == applyId && it.text.normalized() == "已应用" }
 
     private fun fontLabel(nodes: List<PageNode>): String? =
         nodes.singleOrNull { it.resourceId == fontValueId }?.text?.normalized()

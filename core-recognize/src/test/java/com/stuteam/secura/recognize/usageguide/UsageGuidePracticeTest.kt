@@ -306,9 +306,19 @@ class UsageGuidePracticeTest {
         val alreadyApplied = preview.copy(systemFontScale = 1.15f, nodes = preview.nodes.map {
             if (it.resourceId == "$pkg:id/apply_change") it.copy(text = "已应用") else it
         })
-        assertNull(PageStepMatcher.resolve(guide.id, step, alreadyApplied, viewport).targetRect)
-        assertEquals(StepOutcome.ALREADY_AT_TARGET,
-            StepOutcomeEvaluator.evaluate(step, alreadyApplied, alreadyApplied, viewport))
+        val adjustable = PageStepMatcher.resolve(guide.id, step, alreadyApplied, viewport)
+        assertEquals(bounds, adjustable.targetRect)
+        assertEquals(ActionType.DRAG, adjustable.actionType)
+        val largerPreview = preview.copy(systemFontScale = 1.15f, nodes = preview.nodes.map {
+            if (it.resourceId == "$pkg:id/current_font_value") it.copy(text = "大号") else it
+        })
+        val largerApplied = display.copy(systemFontScale = 1.3f)
+        assertEquals(StepOutcome.WAITING,
+            StepOutcomeEvaluator.evaluate(step, largerPreview, largerPreview, viewport, applyClick, 1.15f))
+        assertEquals(StepOutcome.COMPLETED,
+            StepOutcomeEvaluator.evaluate(step, largerPreview, largerApplied, viewport, applyClick, 1.15f))
+        assertEquals(StepOutcome.WAITING,
+            StepOutcomeEvaluator.evaluate(step, largerPreview, largerApplied, viewport, applyClick, 1.3f))
     }
 
     @Test

@@ -105,6 +105,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var canvasView: UsageGuideCanvasView? = null
     private val touchShields = mutableListOf<Pair<View, WindowManager.LayoutParams>>()
     private var fontGuide: UsageGuide? = null
+    private var fontScaleAtStart: Float? = null
     private var applyFrame: PageSnapshot? = null
     private var applyClickedAt: Long? = null
     private var barView: LinearLayout? = null
@@ -137,6 +138,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             }
             guide
         } else null
+        fontScaleAtStart = fontGuide?.let { service.resources.configuration.fontScale }
         applyFrame = null
         applyClickedAt = null
         steps = UsageGuideSteps.stepsFor(guideId, summary)
@@ -280,7 +282,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val barH = if ((barView?.height ?: 0) > 0) barView!!.height else dp(60)
         val instruction = fontInstruction
         if (instruction != null && instruction.text.toString() != hint) instruction.text = hint
-        canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview)
+        canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview, instruction != null)
         updateTouchShields(touchHoles, shield)
     }
 
@@ -310,10 +312,14 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 setPadding(dp(6), dp(6), dp(6), dp(6))
             }
             if (fontGuide != null) {
-                bar.setPadding(dp(8), dp(4), dp(4), dp(4))
+                bar.setPadding(dp(12), dp(4), dp(4), dp(4))
+                bar.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.parseColor("#174D36"))
+                    cornerRadius = dp(16).toFloat()
+                }
                 val instruction = TextView(service).apply {
-                    setTextColor(Color.parseColor("#22332B"))
-                    textSize = 18f
+                    setTextColor(Color.WHITE)
+                    textSize = 20f
                     maxLines = 2
                     gravity = Gravity.CENTER_VERTICAL
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -545,7 +551,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val clickedAt = applyClickedAt
         if (before != null && clickedAt != null) {
             val evidence = StepActionEvidence(ObservedAction.CLICK, pkg, true)
-            if (StepOutcomeEvaluator.evaluate(guide.steps.last(), before, current, screen, evidence) ==
+            if (StepOutcomeEvaluator.evaluate(guide.steps.last(), before, current, screen, evidence, fontScaleAtStart) ==
                 StepOutcome.COMPLETED
             ) {
                 finishGuide()
@@ -679,13 +685,15 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
     private var barTopScreen: Int = 0
     private var barBottomScreen: Int = 0
     private var previewOnly: Rect? = null
+    private var strongHighlight = false
 
-    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?) {
+    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?, strong: Boolean) {
         targets = newTargets.map { Rect(it) }
         hint = newHint
         barTopScreen = barTopY
         barBottomScreen = barBottomY
         previewOnly = preview?.let { Rect(it) }
+        strongHighlight = strong
         invalidate()
     }
 
@@ -708,6 +716,8 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         preview?.let { canvas.clipOutRect(it) }
         canvas.drawRect(0f, 0f, w, h, maskPaint)
         canvas.restore()
+        borderPaint.color = if (strongHighlight) Color.parseColor("#007748") else Color.parseColor("#2F6B52")
+        borderPaint.strokeWidth = (if (strongHighlight) 5f else 3.5f) * density
         holes.forEach {
             canvas.drawRoundRect(it, 16f * density, 16f * density, borderPaint)
             canvas.drawRoundRect(it, 16f * density, 16f * density, outerBorderPaint)
