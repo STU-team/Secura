@@ -429,9 +429,14 @@ class UsageGuidePracticeTest {
         val shutterBounds = ScreenRect(282, 1288, 438, 1444)
         val shutter = node("", shutterBounds).copy(resourceId = "$camera:id/shutter_button",
             className = "android.widget.ImageView")
-        val photo = PageSnapshot(camera, listOf(node("照片"), shutter), savedCameraPhotoCount = 0)
+        // 两种相机模式复用同一个快门资源 ID。模式标记来自相机控制区的 View。
+        val photoMode = node("照片", ScreenRect(0, 1146, 720, 1238))
+            .copy(className = "android.view.View", clickable = false)
+        val photo = PageSnapshot(camera, listOf(photoMode, shutter), savedCameraPhotoCount = 0)
         val saved = photo.copy(savedCameraPhotoCount = 1)
-        val video = photo.copy(nodes = listOf(node("视频"), shutter))
+        val video = photo.copy(nodes = listOf(photoMode.copy(text = "视频"), shutter))
+        val unrelatedLabel = photo.copy(nodes = listOf(node("照片"), shutter))
+        val onlyHint = photo.copy(nodes = listOf(photoMode.copy(text = "查看照片"), shutter))
         val guide = (UsageGuideLoader.load("media/camera_photo.json",
             checkNotNull(javaClass.getResource("/media/camera_photo.json")).readText()
         ) as GuideLoadResult.Loaded).value
@@ -439,6 +444,8 @@ class UsageGuidePracticeTest {
         val click = StepActionEvidence(ObservedAction.CLICK, camera, targetMatched = true)
         assertEquals(shutterBounds, PageStepMatcher.resolveEntry(guide, photo, viewport)?.targetRect)
         assertNull(PageStepMatcher.resolveEntry(guide, video, viewport))
+        assertNull(PageStepMatcher.resolveEntry(guide, unrelatedLabel, viewport))
+        assertNull(PageStepMatcher.resolveEntry(guide, onlyHint, viewport))
         assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(take, photo, photo, viewport, click))
         assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(take, photo, saved, viewport))
         assertEquals(StepOutcome.WAITING,

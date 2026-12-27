@@ -19,6 +19,20 @@
         "forbiddenTexts": [
           "视频",
           "录像"
+        ],
+        "requiredTargets": [
+          {
+            "texts": [
+              "照片"
+            ],
+            "descs": [
+              "照片"
+            ],
+            "classNames": [
+              "android.view.View"
+            ],
+            "preferClickable": false
+          }
         ]
       },
       "target": {
@@ -53,6 +67,20 @@
         "forbiddenTexts": [
           "视频",
           "录像"
+        ],
+        "requiredTargets": [
+          {
+            "texts": [
+              "照片"
+            ],
+            "descs": [
+              "照片"
+            ],
+            "classNames": [
+              "android.view.View"
+            ],
+            "preferClickable": false
+          }
         ]
       },
       "target": {
