@@ -108,6 +108,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var applyFrame: PageSnapshot? = null
     private var applyClickedAt: Long? = null
     private var barView: LinearLayout? = null
+    private var fontInstruction: TextView? = null
     private var barLp: WindowManager.LayoutParams? = null
     private var nextButton: TextView? = null
     private var prevButton: TextView? = null
@@ -122,6 +123,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
 
     fun start(guideId: String, summary: String) {
         GuardController.exit()
+        if (isActive) release()
         fontGuide = if (guideId == "sys_font_size") {
             val path = "guides/setting/sys_font_size.json"
             val loaded = runCatching {
@@ -276,7 +278,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
         shieldActive = shield
         val chosenBarTop = positionBar(target)
         val barH = if ((barView?.height ?: 0) > 0) barView!!.height else dp(60)
-        canvasView?.setStep(touchHoles, hint, chosenBarTop, chosenBarTop + barH, fontGuide != null, preview)
+        val instruction = fontInstruction
+        if (instruction != null && instruction.text.toString() != hint) instruction.text = hint
+        canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview)
         updateTouchShields(touchHoles, shield)
     }
 
@@ -305,30 +309,53 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 background = ContextCompat.getDrawable(service, R.drawable.bg_guide_card)
                 setPadding(dp(6), dp(6), dp(6), dp(6))
             }
-            prevButton = makeBarButton("上一步", false) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
-            nextButton = makeBarButton("下一步", true) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
-            bar.addView(makeBarButton("退出", false) { release() }, barButtonLp())
+            if (fontGuide != null) {
+                bar.setPadding(dp(8), dp(4), dp(4), dp(4))
+                val instruction = TextView(service).apply {
+                    setTextColor(Color.parseColor("#22332B"))
+                    textSize = 18f
+                    maxLines = 2
+                    gravity = Gravity.CENTER_VERTICAL
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                }
+                fontInstruction = instruction
+                bar.addView(instruction, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val back = makeBarButton("返回", false, minWidthDp = 54) { advancePrev() }
+                bar.addView(back, barButtonLp())
+                val exit = makeBarButton("退出", false, minWidthDp = 54) { release() }
+                bar.addView(exit, barButtonLp())
+            } else {
+                prevButton = makeBarButton("上一步", false) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
+                nextButton = makeBarButton("下一步", true) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
+                bar.addView(makeBarButton("退出", false) { release() }, barButtonLp())
+            }
             val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                if (fontGuide != null) service.resources.displayMetrics.widthPixels - dp(16)
+                else WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             )
             lp.gravity = Gravity.TOP or Gravity.LEFT
+            if (fontGuide != null) {
+                lp.x = dp(8)
+                lp.y = statusBarHeight() + dp(4)
+            }
             windowManager.addView(bar, lp)
             barView = bar
             barLp = lp
         }
     }
 
-    private fun makeBarButton(label: String, primary: Boolean, onClick: () -> Unit): TextView =
+    private fun makeBarButton(label: String, primary: Boolean, minWidthDp: Int = 76, onClick: () -> Unit): TextView =
         TextView(service).apply {
             text = label
             textSize = 17f
             maxLines = 1
             gravity = Gravity.CENTER
-            minWidth = dp(76)
+            minWidth = dp(minWidthDp)
             minHeight = dp(46)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(
@@ -360,14 +387,24 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val lp = barLp ?: return (service.resources.displayMetrics.heightPixels - dp(170)).coerceAtLeast(dp(60))
         val screenW = service.resources.displayMetrics.widthPixels
         val screenH = service.resources.displayMetrics.heightPixels
+        if (fontGuide != null) {
+            val newWidth = (screenW - dp(16)).coerceAtLeast(1)
+            val top = statusBarHeight() + dp(4)
+            if (lp.x != dp(8) || lp.y != top || lp.width != newWidth) {
+                lp.x = dp(8)
+                lp.y = top
+                lp.width = newWidth
+                windowManager.updateViewLayout(bar, lp)
+            }
+            return top
+        }
         val estimateW = if (bar.width > 0) bar.width else dp(280)
         val estimateH = if (bar.height > 0) bar.height else dp(60)
         val x = ((screenW - estimateW) / 2).coerceAtLeast(dp(8))
         val bottomY = (screenH - estimateH - dp(110)).coerceAtLeast(dp(60))
         val topY = (statusBarHeight() + dp(14))
-        val fontControlsBelow = fontGuide != null && target != null && target.centerY() > screenH / 2
-        val chosenY = if (fontControlsBelow ||
-            (target != null && overlapsVertically(target, bottomY, bottomY + estimateH, estimateW, screenW))
+        val chosenY = if (
+            target != null && overlapsVertically(target, bottomY, bottomY + estimateH, estimateW, screenW)
         ) {
             topY
         } else {
@@ -404,6 +441,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         barView?.let { runCatching { windowManager.removeView(it) } }
         canvasView = null
         barView = null
+        fontInstruction = null
         barLp = null
         nextButton = null
         prevButton = null
@@ -559,7 +597,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             if (scroll) scrollArea else slider ?: rect,
             when {
                 scroll -> "在框内上滑找字体入口"
-                apply -> "可继续调整，选好再点应用"
+                apply -> "选好后点应用"
                 else -> result?.actionHint ?: step?.hintShort ?: "请打开显示与亮度"
             },
             true,
@@ -640,15 +678,13 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
     private var hint: String = ""
     private var barTopScreen: Int = 0
     private var barBottomScreen: Int = 0
-    private var preferHintNearBar = false
     private var previewOnly: Rect? = null
 
-    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preferNearBar: Boolean, preview: Rect?) {
+    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?) {
         targets = newTargets.map { Rect(it) }
         hint = newHint
         barTopScreen = barTopY
         barBottomScreen = barBottomY
-        preferHintNearBar = preferNearBar
         previewOnly = preview?.let { Rect(it) }
         invalidate()
     }
@@ -703,12 +739,7 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         if (maxTop < minTop) return
         val barTop = barTopScreen - location[1].toFloat()
         val barBottom = barBottomScreen - location[1].toFloat()
-        val preferred = when {
-            preferHintNearBar && barBottom < h / 2f -> barBottom + gap
-            preferHintNearBar -> barTop - gap - bh
-            hole == null -> h * 0.34f
-            else -> hole.top - gap - bh
-        }
+        val preferred = if (hole == null) h * 0.34f else hole.top - gap - bh
         val candidates = listOfNotNull(
             preferred.coerceIn(minTop, maxTop),
             hole?.let { it.bottom + gap }, preview?.let { it.bottom + gap },
