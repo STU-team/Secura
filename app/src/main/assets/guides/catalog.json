@@ -147,7 +147,7 @@
       "targetLabel": "手机设置",
       "launchKind": "package",
       "launchTarget": "com.android.settings",
-      "summary": "进字体设置把字号调大",
+      "summary": "拖动字号滑块，预览后点应用",
       "preparation": ["进入手机设置的显示与亮度或字体设置区域"],
       "safetyNote": "如果调到特别大导致按钮超出屏幕，可以退回上一级再调小一格。"
     },

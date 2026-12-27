@@ -12,7 +12,7 @@ object GuideTouchRegions {
     fun split(content: Rect, hole: Rect?): List<Rect> {
         if (content.isEmpty) return List(4) { Rect() }
         val cut = hole?.takeIf { it.width() > 0 && it.height() > 0 }
-            ?.let { Rect(it).apply { intersect(content) } }
+            ?.let { Rect(it).takeIf { rect -> rect.intersect(content) } }
             ?.takeIf { !it.isEmpty }
             ?: return listOf(Rect(content), Rect(), Rect(), Rect())
         return listOf(

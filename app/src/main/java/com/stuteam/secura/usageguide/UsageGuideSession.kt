@@ -1,6 +1,7 @@
 package com.stuteam.secura.usageguide
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -24,8 +25,23 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.stuteam.secura.MainActivity
 import com.stuteam.secura.R
 import com.stuteam.secura.guard.GuardController
+import com.stuteam.secura.guide.GuideTouchRegions
+import com.stuteam.secura.recognize.PageNode
+import com.stuteam.secura.recognize.PageSnapshot
+import com.stuteam.secura.recognize.ScreenRect
+import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
+import com.stuteam.secura.recognize.usageguide.model.ActionType
+import com.stuteam.secura.recognize.usageguide.model.GuideLoadResult
+import com.stuteam.secura.recognize.usageguide.model.SliderGuideStatus
+import com.stuteam.secura.recognize.usageguide.model.UsageGuide
+import com.stuteam.secura.recognize.usageguide.model.UsageGuideLoader
+import com.stuteam.secura.recognize.usageguide.outcome.ObservedAction
+import com.stuteam.secura.recognize.usageguide.outcome.StepActionEvidence
+import com.stuteam.secura.recognize.usageguide.outcome.StepOutcome
+import com.stuteam.secura.recognize.usageguide.outcome.StepOutcomeEvaluator
 
 data class UsageStep(val hint: String, val keywords: List<String>)
 
@@ -85,10 +101,17 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var missTicks = 0
     private var lastAdvanceAt = 0L
     private var lastTarget: Rect? = null
+    private var touchHoles: List<Rect> = emptyList()
+    private var shieldActive = false
 
     private var canvasView: UsageGuideCanvasView? = null
-    private var canvasLp: WindowManager.LayoutParams? = null
+    private val touchShields = mutableListOf<Pair<View, WindowManager.LayoutParams>>()
+    private var fontGuide: UsageGuide? = null
+    private var fontScaleAtStart: Float? = null
+    private var applyFrame: PageSnapshot? = null
+    private var applyClickedAt: Long? = null
     private var barView: LinearLayout? = null
+    private var fontInstruction: TextView? = null
     private var barLp: WindowManager.LayoutParams? = null
     private var nextButton: TextView? = null
     private var prevButton: TextView? = null
@@ -103,6 +126,23 @@ class UsageGuideSession(private val service: AccessibilityService) {
 
     fun start(guideId: String, summary: String) {
         GuardController.exit()
+        if (isActive) release()
+        fontGuide = if (guideId == "sys_font_size") {
+            val path = "guides/setting/sys_font_size.json"
+            val loaded = runCatching {
+                service.assets.open(path).bufferedReader().use { UsageGuideLoader.load(path, it.readText()) }
+            }.getOrNull()
+            val guide = (loaded as? GuideLoadResult.Loaded)?.value
+            if (guide == null) {
+                release()
+                Toast.makeText(service, "字体引导暂不可用", Toast.LENGTH_SHORT).show()
+                return
+            }
+            guide
+        } else null
+        fontScaleAtStart = fontGuide?.let { service.resources.configuration.fontScale }
+        applyFrame = null
+        applyClickedAt = null
         steps = UsageGuideSteps.stepsFor(guideId, summary)
         stepIndex = 0
         missTicks = 0
@@ -119,6 +159,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
         if (!isActive) return
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg == service.packageName) return
+        if (fontGuide != null) {
+            if (pkg == SETTINGS_PACKAGE && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
+                event.source?.viewIdResourceName == "com.android.settings:id/apply_change" && applyFrame != null
+            ) applyClickedAt = android.os.SystemClock.uptimeMillis()
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             val clicked = Rect()
             event.source?.let { node ->
@@ -155,6 +201,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun advanceNext() {
+        if (fontGuide != null) {
+            refreshFrame()
+            return
+        }
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastAdvanceAt < 650L) return
         lastAdvanceAt = now
@@ -170,6 +220,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun advancePrev() {
+        if (fontGuide != null) {
+            if (service.rootInActiveWindow?.packageName?.toString() == SETTINGS_PACKAGE) {
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            }
+            return
+        }
         if (stepIndex <= 0) return
         stepIndex--
         missTicks = 0
@@ -180,6 +236,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
 
     private fun finishGuide() {
         release()
+        val home = Intent(service, MainActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        )
+        service.startActivity(home)
         Toast.makeText(service, "这次练习完成", Toast.LENGTH_SHORT).show()
     }
 
@@ -190,10 +250,17 @@ class UsageGuideSession(private val service: AccessibilityService) {
         if (pkg == service.packageName) {
             canvasView?.visibility = View.GONE
             barView?.visibility = View.GONE
+            updateTouchShields(emptyList(), false)
             return
         }
         canvasView?.visibility = View.VISIBLE
         barView?.visibility = View.VISIBLE
+
+        val guide = fontGuide
+        if (guide != null) {
+            refreshFontGuide(guide, root, pkg)
+            return
+        }
 
         val step = steps.getOrNull(stepIndex) ?: return
         val target = findTarget(root, step.keywords)
@@ -208,10 +275,21 @@ class UsageGuideSession(private val service: AccessibilityService) {
             missTicks = 0
         }
 
+        renderStep(target, step.hint, target != null)
+    }
+
+    private fun renderStep(
+        target: Rect?, hint: String, shield: Boolean, extra: Rect? = null, preview: Rect? = null
+    ) {
         lastTarget = target
+        touchHoles = listOfNotNull(target, extra)
+        shieldActive = shield
         val chosenBarTop = positionBar(target)
         val barH = if ((barView?.height ?: 0) > 0) barView!!.height else dp(60)
-        canvasView?.setStep(target, step.hint, chosenBarTop, chosenBarTop + barH)
+        val instruction = fontInstruction
+        if (instruction != null && instruction.text.toString() != hint) instruction.text = hint
+        canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview, instruction != null)
+        updateTouchShields(touchHoles, shield)
     }
 
     private fun ensureWindows() {
@@ -227,8 +305,11 @@ class UsageGuideSession(private val service: AccessibilityService) {
             )
             windowManager.addView(overlay, lp)
             canvasView = overlay
-            canvasLp = lp
+            overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (isActive) updateTouchShields(touchHoles, shieldActive)
+            }
         }
+        ensureTouchShields()
         if (barView == null) {
             val bar = LinearLayout(service).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -236,30 +317,57 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 background = ContextCompat.getDrawable(service, R.drawable.bg_guide_card)
                 setPadding(dp(6), dp(6), dp(6), dp(6))
             }
-            prevButton = makeBarButton("上一步", false) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
-            nextButton = makeBarButton("下一步", true) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
-            bar.addView(makeBarButton("退出", false) { release() }, barButtonLp())
+            if (fontGuide != null) {
+                bar.setPadding(dp(12), dp(4), dp(4), dp(4))
+                bar.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.parseColor("#174D36"))
+                    cornerRadius = dp(16).toFloat()
+                }
+                val instruction = TextView(service).apply {
+                    setTextColor(Color.WHITE)
+                    textSize = 20f
+                    maxLines = 2
+                    gravity = Gravity.CENTER_VERTICAL
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                }
+                fontInstruction = instruction
+                bar.addView(instruction, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val back = makeBarButton("返回", false, minWidthDp = 54) { advancePrev() }
+                bar.addView(back, barButtonLp())
+                val exit = makeBarButton("退出", false, minWidthDp = 54) { release() }
+                bar.addView(exit, barButtonLp())
+            } else {
+                prevButton = makeBarButton("上一步", false) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
+                nextButton = makeBarButton("下一步", true) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
+                bar.addView(makeBarButton("退出", false) { release() }, barButtonLp())
+            }
             val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                if (fontGuide != null) service.resources.displayMetrics.widthPixels - dp(16)
+                else WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             )
-            lp.gravity = Gravity.TOP or Gravity.START
+            lp.gravity = Gravity.TOP or Gravity.LEFT
+            if (fontGuide != null) {
+                lp.x = dp(8)
+                lp.y = statusBarHeight() + dp(4)
+            }
             windowManager.addView(bar, lp)
             barView = bar
             barLp = lp
         }
     }
 
-    private fun makeBarButton(label: String, primary: Boolean, onClick: () -> Unit): TextView =
+    private fun makeBarButton(label: String, primary: Boolean, minWidthDp: Int = 76, onClick: () -> Unit): TextView =
         TextView(service).apply {
             text = label
             textSize = 17f
             maxLines = 1
             gravity = Gravity.CENTER
-            minWidth = dp(76)
+            minWidth = dp(minWidthDp)
             minHeight = dp(46)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(
@@ -291,12 +399,25 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val lp = barLp ?: return (service.resources.displayMetrics.heightPixels - dp(170)).coerceAtLeast(dp(60))
         val screenW = service.resources.displayMetrics.widthPixels
         val screenH = service.resources.displayMetrics.heightPixels
+        if (fontGuide != null) {
+            val newWidth = (screenW - dp(16)).coerceAtLeast(1)
+            val top = statusBarHeight() + dp(4)
+            if (lp.x != dp(8) || lp.y != top || lp.width != newWidth) {
+                lp.x = dp(8)
+                lp.y = top
+                lp.width = newWidth
+                windowManager.updateViewLayout(bar, lp)
+            }
+            return top
+        }
         val estimateW = if (bar.width > 0) bar.width else dp(280)
         val estimateH = if (bar.height > 0) bar.height else dp(60)
         val x = ((screenW - estimateW) / 2).coerceAtLeast(dp(8))
         val bottomY = (screenH - estimateH - dp(110)).coerceAtLeast(dp(60))
         val topY = (statusBarHeight() + dp(14))
-        val chosenY = if (target != null && overlapsVertically(target, bottomY, bottomY + estimateH, estimateW, screenW)) {
+        val chosenY = if (
+            target != null && overlapsVertically(target, bottomY, bottomY + estimateH, estimateW, screenW)
+        ) {
             topY
         } else {
             bottomY
@@ -326,15 +447,179 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun removeWindows() {
+        touchShields.forEach { (view, _) -> runCatching { windowManager.removeView(view) } }
+        touchShields.clear()
         canvasView?.let { runCatching { windowManager.removeView(it) } }
         barView?.let { runCatching { windowManager.removeView(it) } }
         canvasView = null
         barView = null
-        canvasLp = null
+        fontInstruction = null
         barLp = null
         nextButton = null
         prevButton = null
         lastTarget = null
+        touchHoles = emptyList()
+        shieldActive = false
+    }
+
+    private fun ensureTouchShields() {
+        if (touchShields.isNotEmpty()) return
+        repeat(12) {
+            val blocker = object : View(service) {
+                override fun onTouchEvent(event: android.view.MotionEvent): Boolean = true
+            }.apply {
+                visibility = View.GONE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            val params = WindowManager.LayoutParams(
+                1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+            windowManager.addView(blocker, params)
+            touchShields.add(blocker to params)
+        }
+    }
+
+    private fun updateTouchShields(targets: List<Rect>, enabled: Boolean) {
+        val canvas = canvasView ?: return
+        val location = IntArray(2)
+        canvas.getLocationOnScreen(location)
+        val area = Rect(location[0], location[1], location[0] + canvas.width, location[1] + canvas.height)
+        val holes = targets.map { Rect(it).apply { inset(-dp(8), -dp(8)) } }
+        val regions = holes.fold(listOf(area)) { pieces, hole ->
+            pieces.flatMap { GuideTouchRegions.split(it, hole) }.filterNot { it.isEmpty }
+        }
+        touchShields.forEachIndexed { i, (view, bounds) ->
+            val region = regions.getOrNull(i)
+            if (!enabled || region == null || region.isEmpty) {
+                view.visibility = View.GONE
+            } else {
+                if (bounds.x != region.left || bounds.y != region.top ||
+                    bounds.width != region.width() || bounds.height != region.height()
+                ) {
+                    bounds.x = region.left
+                    bounds.y = region.top
+                    bounds.width = region.width()
+                    bounds.height = region.height()
+                    windowManager.updateViewLayout(view, bounds)
+                }
+                view.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun refreshFontGuide(guide: UsageGuide, root: AccessibilityNodeInfo?, pkg: String) {
+        if (root == null || pkg != SETTINGS_PACKAGE) {
+            applyFrame = null
+            applyClickedAt = null
+            renderStep(null, "请回到手机设置", false)
+            return
+        }
+        val nodes = mutableListOf<PageNode>()
+        var scrollArea: Rect? = null
+        val fontEntryRows = mutableListOf<Pair<Rect, Rect>>()
+        var remaining = 500
+        fun collect(node: AccessibilityNodeInfo, parentId: String = "", depth: Int = 0, clickableRow: Rect? = null) {
+            if (remaining-- <= 0 || depth > 35 || node.packageName?.toString() != SETTINGS_PACKAGE) return
+            if (node.isPassword || node.isEditable) return
+            val id = node.viewIdResourceName.orEmpty()
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+            val row = if (node.isClickable && rect.width() >= dp(160) && rect.height() in dp(32)..dp(120)) rect
+                else clickableRow
+            if (node.isVisibleToUser && !rect.isEmpty) {
+                if (node.isScrollable && rect.width() > dp(180) && rect.height() > dp(180) &&
+                    (scrollArea?.height() ?: 0) < rect.height()
+                ) scrollArea = Rect(rect)
+                if (row != null && row.contains(rect) && node.text?.toString() in listOf("字体大小", "字体与显示")) {
+                    fontEntryRows.add(Rect(rect) to Rect(row))
+                }
+                val range = node.rangeInfo
+                nodes.add(PageNode(
+                    node.text?.toString().orEmpty(), node.contentDescription?.toString().orEmpty(),
+                    node.isClickable, ScreenRect(rect.left, rect.top, rect.right, rect.bottom),
+                    resourceId = id, parentResourceId = parentId, className = node.className?.toString().orEmpty(),
+                    packageName = pkg, enabled = node.isEnabled, rangeMin = range?.min?.toDouble(),
+                    rangeMax = range?.max?.toDouble(), rangeCurrent = range?.current?.toDouble()
+                ))
+            }
+            for (i in 0 until node.childCount) {
+                if (remaining <= 0) break
+                node.getChild(i)?.let { collect(it, id, depth + 1, row) }
+            }
+        }
+        collect(root)
+        val metrics = service.resources.displayMetrics
+        val screen = ScreenRect(0, 0, metrics.widthPixels, metrics.heightPixels)
+        val current = PageSnapshot(pkg, nodes, systemFontScale = service.resources.configuration.fontScale)
+        val before = applyFrame
+        val clickedAt = applyClickedAt
+        if (before != null && clickedAt != null) {
+            val evidence = StepActionEvidence(ObservedAction.CLICK, pkg, true)
+            if (StepOutcomeEvaluator.evaluate(guide.steps.last(), before, current, screen, evidence, fontScaleAtStart) ==
+                StepOutcome.COMPLETED
+            ) {
+                finishGuide()
+                return
+            }
+            if (android.os.SystemClock.uptimeMillis() - clickedAt < 2500L) return
+            applyClickedAt = null
+        }
+
+        val result = PageStepMatcher.resolveEntry(guide, current, screen)
+        val step = guide.steps.firstOrNull { it.id == result?.stepId }
+        if (result?.blocked == true) {
+            renderStep(null, result.blockReason ?: "请先退出风险页面", true)
+            return
+        }
+        if (result?.sliderStatus == SliderGuideStatus.ALREADY_AT_TARGET) {
+            finishGuide()
+            return
+        }
+        var rect = result?.targetRect?.let { Rect(it.left, it.top, it.right, it.bottom) }
+        if (rect != null && step?.id == "open_font_size") {
+            rect = fontEntryRows.filter { (label, _) -> Rect.intersects(label, rect!!) }
+                .distinct().singleOrNull()?.second ?: rect
+        }
+        val apply = step?.id == "increase_font_size" && result?.actionType == ActionType.TAP && rect != null
+        val slider = if (apply && step != null) {
+            // 解析同一个字号目标，同时保留独立的「应用」触摸开口。
+            val sliderPage = current.copy(nodes = nodes.filterNot {
+                it.resourceId == "com.android.settings:id/apply_change"
+            })
+            PageStepMatcher.resolve(guide.id, step, sliderPage, screen).targetRect?.let {
+                Rect(it.left, it.top, it.right, it.bottom)
+            }
+        } else if (step?.id == "increase_font_size" && result?.actionType == ActionType.DRAG) rect else null
+
+        if (slider != null) {
+            val track = Rect(slider)
+            for (id in listOf("title_font_size", "current_font_value")) {
+                val label = nodes.singleOrNull { it.resourceId == "com.android.settings:id/$id" }?.bounds
+                    ?: continue
+                if (label.bottom <= track.top && track.top - label.bottom <= dp(48) &&
+                    label.left < track.right && label.right > track.left
+                ) slider.union(label.left, label.top, label.right, label.bottom)
+            }
+        }
+        applyFrame = if (apply) current else null
+        val scroll = rect == null && step?.id == "open_font_size"
+        renderStep(
+            if (scroll) scrollArea else slider ?: rect,
+            when {
+                scroll -> "在框内上滑找字体入口"
+                apply -> "选好后点应用"
+                else -> result?.actionHint ?: step?.hintShort ?: "请打开显示与亮度"
+            },
+            true,
+            extra = if (apply && slider != null) rect else null,
+            preview = if (step?.id == "increase_font_size") {
+                nodes.singleOrNull { it.resourceId == "com.android.settings:id/preview_pager" }?.bounds?.let {
+                    Rect(it.left, it.top, it.right, it.bottom)
+                }
+            } else null
+        )
     }
 
     private fun findTarget(root: AccessibilityNodeInfo?, keywords: List<String>): Rect? {
@@ -345,8 +630,8 @@ class UsageGuideSession(private val service: AccessibilityService) {
         fun visit(node: AccessibilityNodeInfo?) {
             if (node == null) return
             if (node.packageName?.toString() == service.packageName) return
-            val text = node.text?.toString().orEmpty()
-            val desc = node.contentDescription?.toString().orEmpty()
+            val text = if (!node.isPassword && !node.isEditable) node.text?.toString().orEmpty() else ""
+            val desc = if (!node.isPassword && !node.isEditable) node.contentDescription?.toString().orEmpty() else ""
             if (keywords.any { k -> text.contains(k, true) || desc.contains(k, true) }) {
                 val r = Rect()
                 node.getBoundsInScreen(r)
@@ -372,11 +657,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
 
     private companion object {
         const val INITIAL_DELAY_MS = 900L
+        const val SETTINGS_PACKAGE = "com.android.settings"
         const val TICK_MS = 1100L
     }
 }
 
-/** 半透明遮罩挖洞并画单行短指令；窗口 FLAG_NOT_TOUCHABLE，洞内洞外点击都能落到真实 App */
+/** 绘制遮罩和提示。透明触摸窗口负责挡住高亮框外的触碰。 */
 private class UsageGuideCanvasView(context: android.content.Context) : View(context) {
 
     private val density = resources.displayMetrics.density
@@ -400,16 +686,20 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
 
-    private var target: Rect? = null
+    private var targets: List<Rect> = emptyList()
     private var hint: String = ""
     private var barTopScreen: Int = 0
     private var barBottomScreen: Int = 0
+    private var previewOnly: Rect? = null
+    private var strongHighlight = false
 
-    fun setStep(newTarget: Rect?, newHint: String, barTopY: Int, barBottomY: Int) {
-        target = newTarget?.let { Rect(it) }
+    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?, strong: Boolean) {
+        targets = newTargets.map { Rect(it) }
         hint = newHint
         barTopScreen = barTopY
         barBottomScreen = barBottomY
+        previewOnly = preview?.let { Rect(it) }
+        strongHighlight = strong
         invalidate()
     }
 
@@ -421,33 +711,28 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
 
         val loc = IntArray(2)
         getLocationOnScreen(loc)
-        val t = target?.let {
-            val pad = 8f * density
-            RectF(
-                it.left - loc[0] - pad,
-                it.top - loc[1] - pad,
-                it.right - loc[0] + pad,
-                it.bottom - loc[1] + pad
-            )
+        val pad = 8f * density
+        val holes = targets.map {
+            RectF(it.left - loc[0] - pad, it.top - loc[1] - pad,
+                it.right - loc[0] + pad, it.bottom - loc[1] + pad)
         }
-
-        if (t != null) {
-            if (t.top > 0f) canvas.drawRect(0f, 0f, w, t.top, maskPaint)
-            if (t.bottom < h) canvas.drawRect(0f, t.bottom, w, h, maskPaint)
-            if (t.left > 0f) canvas.drawRect(0f, t.top, t.left, t.bottom, maskPaint)
-            if (t.right < w) canvas.drawRect(t.right, t.top, w, t.bottom, maskPaint)
-        } else {
-            canvas.drawRect(0f, 0f, w, h, maskPaint)
+        canvas.save()
+        holes.forEach { canvas.clipOutRect(it) }
+        val preview = previewOnly?.let { RectF(it).apply { offset(-loc[0].toFloat(), -loc[1].toFloat()) } }
+        preview?.let { canvas.clipOutRect(it) }
+        canvas.drawRect(0f, 0f, w, h, maskPaint)
+        canvas.restore()
+        borderPaint.color = if (strongHighlight) Color.parseColor("#007748") else Color.parseColor("#2F6B52")
+        borderPaint.strokeWidth = (if (strongHighlight) 5f else 3.5f) * density
+        holes.forEach {
+            canvas.drawRoundRect(it, 16f * density, 16f * density, borderPaint)
+            canvas.drawRoundRect(it, 16f * density, 16f * density, outerBorderPaint)
         }
-        if (t != null) {
-            canvas.drawRoundRect(t, 16f * density, 16f * density, borderPaint)
-            canvas.drawRoundRect(t, 16f * density, 16f * density, outerBorderPaint)
-        }
-
-        drawBubble(canvas, w, h, t)
+        val union = holes.firstOrNull()?.let { RectF(it).apply { holes.drop(1).forEach { rect -> union(rect) } } }
+        drawBubble(canvas, w, h, union, preview)
     }
 
-    private fun drawBubble(canvas: Canvas, w: Float, h: Float, hole: RectF?) {
+    private fun drawBubble(canvas: Canvas, w: Float, h: Float, hole: RectF?, preview: RectF?) {
         if (hint.isEmpty()) return
         val padH = 20f * density
         val padV = 14f * density
@@ -463,14 +748,25 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         val bh = layout.height + padV * 2
 
         val gap = 16f * density
-        val canvasTopOffset = run { val a = IntArray(2); getLocationOnScreen(a); a[1] }
-        val barAtTop = barTopScreen - canvasTopOffset < h / 2f
-        val limitTop = if (barAtTop) (barBottomScreen - canvasTopOffset + gap) else 70f * density
-        val rawLimitBottom = if (barAtTop) (h - 70f * density) else (barTopScreen - canvasTopOffset - gap)
-        val limitBottom = rawLimitBottom.coerceAtLeast(limitTop + 60f * density)
-        var top = if (hole != null) hole.bottom + 18f * density else limitTop + 40f * density
-        if (hole != null && top + bh > limitBottom) top = hole.top - 18f * density - bh
-        top = top.coerceIn(limitTop, (limitBottom - bh).coerceAtLeast(limitTop))
+        val location = IntArray(2)
+        getLocationOnScreen(location)
+        val minTop = 12f * density
+        val maxTop = h - bh - minTop
+        if (maxTop < minTop) return
+        val barTop = barTopScreen - location[1].toFloat()
+        val barBottom = barBottomScreen - location[1].toFloat()
+        val preferred = if (hole == null) h * 0.34f else hole.top - gap - bh
+        val candidates = listOfNotNull(
+            preferred.coerceIn(minTop, maxTop),
+            hole?.let { it.bottom + gap }, preview?.let { it.bottom + gap },
+            barBottom + gap, barTop - gap - bh, minTop, maxTop
+        )
+        val top = candidates.firstOrNull { y ->
+            y in minTop..maxTop &&
+                (y + bh <= barTop - gap || y >= barBottom + gap) &&
+                (hole == null || y + bh <= hole.top - gap || y >= hole.bottom + gap) &&
+                (preview == null || y + bh <= preview.top - gap || y >= preview.bottom + gap)
+        } ?: return
         val centerX = if (hole != null) hole.centerX() else w / 2f
         val minLeft = 24f * density
         val maxLeft = (w - bw - 24f * density).coerceAtLeast(minLeft)

@@ -1,0 +1,120 @@
+{
+  "id": "sys_quick_controls",
+  "title": "手电筒、亮度与音量",
+  "category": "setting",
+  "wave": "P0",
+  "mode": "FULL",
+  "appProfile": "coloros_settings",
+  "targetPackage": "com.android.settings",
+  "steps": [
+    {
+      "id": "enable_flashlight",
+      "page": {
+        "packages": [
+          "com.android.systemui"
+        ],
+        "allTexts": [
+          "手电筒",
+          "屏幕亮度"
+        ]
+      },
+      "target": {
+        "descs": [
+          "手电筒"
+        ],
+        "classNames": [
+          "android.widget.Switch"
+        ]
+      },
+      "action": {
+        "type": "TOGGLE",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "NODE_STATE",
+        "target": {
+          "descs": [
+            "手电筒"
+          ],
+          "classNames": [
+            "android.widget.Switch"
+          ]
+        },
+        "checked": true
+      },
+      "timeoutMs": 15000,
+      "hintFull": "下拉控制中心，点手电筒",
+      "hintShort": "打开手电筒",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "increase_brightness",
+      "page": {
+        "packages": [
+          "com.android.systemui"
+        ],
+        "allTexts": [
+          "手电筒",
+          "屏幕亮度"
+        ]
+      },
+      "target": {
+        "resourceIds": [
+          "com.android.systemui:id/slider"
+        ],
+        "classNames": [
+          "android.widget.SeekBar"
+        ],
+        "preferClickable": false
+      },
+      "action": {
+        "type": "DRAG",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "BRIGHTNESS_INCREASED"
+      },
+      "timeoutMs": 15000,
+      "hintFull": "把屏幕亮度滑块往右拖一点",
+      "hintShort": "往右拖亮度滑块",
+      "onWrong": "STAY_CURRENT_STEP",
+      "canStartHere": false
+    },
+    {
+      "id": "increase_media_volume",
+      "page": {
+        "packages": [
+          "com.android.settings"
+        ],
+        "allTexts": [
+          "声音与振动",
+          "媒体音量",
+          "铃声音量"
+        ]
+      },
+      "target": {
+        "classNames": [
+          "com.color.support.widget.seekbar.ColorSeekBar"
+        ],
+        "parentResourceIds": [
+          "com.android.settings:id/seekbar"
+        ],
+        "containerLabels": [
+          "媒体音量"
+        ],
+        "preferClickable": false
+      },
+      "action": {
+        "type": "DRAG",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "MEDIA_VOLUME_INCREASED"
+      },
+      "timeoutMs": 25000,
+      "hintFull": "打开声音与振动，把媒体音量往右拖一格",
+      "hintShort": "往右拖媒体音量",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

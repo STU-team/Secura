@@ -1,0 +1,172 @@
+{
+  "source": "SIMULATED",
+  "packageName": "com.android.settings",
+  "screen": [0, 0, 720, 1280],
+  "snapshots": {
+    "settings": [
+      {"text":"设置","bounds":[20,30,400,80]},
+      {"text":"显示与亮度","bounds":[20,100,350,170],"clickable":true}
+    ],
+    "display": [
+      {"text":"显示与亮度","bounds":[20,30,400,80]},
+      {"text":"字体大小","bounds":[30,380,360,450],"clickable":true}
+    ],
+    "audio": [
+      {"text":"声音与振动","bounds":[20,30,400,80]},
+      {"text":"字体大小","bounds":[30,380,360,450],"clickable":true}
+    ],
+    "duplicate": [
+      {"text":"设置","bounds":[20,30,400,80]},
+      {"text":"显示与亮度","bounds":[20,100,350,170],"clickable":true},
+      {"text":"显示与亮度","bounds":[30,380,360,450],"clickable":true}
+    ],
+    "fonts_initial": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":[1,5,2],"track":[[100,490],[580,490]]}
+    ],
+    "fonts_middle": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":[1,5,3],"track":[[100,490],[580,490]]}
+    ],
+    "fonts_reached": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":[1,5,4],"track":[[100,490],[580,490]]}
+    ],
+    "fonts_above": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":[1,5,5],"track":[[100,490],[580,490]]}
+    ],
+    "fonts_reverse": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":[1,5,1],"track":[[100,490],[580,490]]}
+    ],
+    "fonts_no_range": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":null,"track":[[100,490],[580,490]]}
+    ],
+    "fonts_no_track": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":[1,5,2],"track":null}
+    ],
+    "fonts_bad_range": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":[1,5,6],"track":[[100,490],[580,490]]}
+    ],
+    "fonts_offscreen_end": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,1100,520],"range":[1,5,2],"track":[[100,490],[1000,490]]}
+    ],
+    "fonts_bad_track": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":[1,5,2],"track":[[10,490],[580,490]]}
+    ],
+    "fonts_rtl": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[40,460,640,520],"range":[1,5,2],"track":[[580,490],[100,490]]}
+    ],
+    "fonts_vertical": [
+      {"text":"字体大小","bounds":[20,30,400,80]},
+      {"text":"预览","bounds":[20,200,550,270]},
+      {"className":"android.widget.SeekBar","bounds":[310,300,370,1000],"range":[1,5,2],"track":[[340,950],[340,350]]}
+    ],
+    "credentials": [
+      {"text":"设置","bounds":[20,30,400,80]},
+      {"text":"显示与亮度","bounds":[20,100,350,170],"clickable":true},
+      {"bounds":[30,380,360,450],"password":true}
+    ],
+    "payment": [
+      {"text":"显示与亮度","bounds":[20,30,400,80]},
+      {"text":"字体大小","bounds":[30,380,360,450]},
+      {"text":"确认支付","bounds":[20,100,350,170],"clickable":true}
+    ]
+  },
+  "cases": [
+    {
+      "id": "open_display", "step": "open_display", "before": "settings", "after": "display",
+      "expect": {"outcome":"COMPLETED","target":[20,100,350,170],"start":[185,135]}
+    },
+    {
+      "id": "open_font_page", "step": "open_font_size", "before": "display", "after": "fonts_initial",
+      "expect": {"outcome":"COMPLETED","target":[30,380,360,450],"start":[195,415]}
+    },
+    {
+      "id": "click_without_page_change", "click": true, "step": "open_display", "before": "settings", "after": "settings",
+      "expect": {"outcome":"WAITING","target":[20,100,350,170],"start":[185,135]}
+    },
+    {
+      "id": "wrong_destination", "click": true, "step": "open_display", "before": "settings", "after": "audio",
+      "expect": {"outcome":"WAITING","target":[20,100,350,170],"start":[185,135]}
+    },
+    {
+      "id": "duplicate_targets", "step": "open_display", "before": "duplicate", "after": "duplicate",
+      "expect": {"outcome":"WAITING"}
+    },
+    {
+      "id": "drag_reaches_target", "step": "increase_font_size", "before": "fonts_initial", "after": "fonts_reached",
+      "expect": {"outcome":"COMPLETED","target":[40,460,640,520],"sliderStatus":"READY","start":[220,490],"end":[460,490]}
+    },
+    {
+      "id": "drag_below_target", "step": "increase_font_size", "before": "fonts_initial", "after": "fonts_middle",
+      "expect": {"outcome":"WAITING","target":[40,460,640,520],"sliderStatus":"READY","start":[220,490],"end":[460,490]}
+    },
+    {
+      "id": "drag_wrong_direction", "step": "increase_font_size", "before": "fonts_initial", "after": "fonts_reverse",
+      "expect": {"outcome":"WRONG_DIRECTION","target":[40,460,640,520],"sliderStatus":"READY","start":[220,490],"end":[460,490]}
+    },
+    {
+      "id": "drag_already_at_target", "step": "increase_font_size", "before": "fonts_reached", "after": "fonts_reached",
+      "expect": {"outcome":"ALREADY_AT_TARGET","target":[40,460,640,520],"sliderStatus":"ALREADY_AT_TARGET"}
+    },
+    {
+      "id": "drag_above_target", "step": "increase_font_size", "before": "fonts_above", "after": "fonts_above",
+      "expect": {"outcome":"ALREADY_AT_TARGET","target":[40,460,640,520],"sliderStatus":"ALREADY_AT_TARGET"}
+    },
+    {
+      "id": "drag_missing_range", "step": "increase_font_size", "before": "fonts_no_range", "after": "fonts_no_range",
+      "expect": {"outcome":"WAITING","target":[40,460,640,520],"sliderStatus":"UNAVAILABLE"}
+    },
+    {
+      "id": "drag_invalid_range", "step": "increase_font_size", "before": "fonts_bad_range", "after": "fonts_bad_range",
+      "expect": {"outcome":"WAITING","target":[40,460,640,520],"sliderStatus":"UNAVAILABLE"}
+    },
+    {
+      "id": "drag_missing_track", "step": "increase_font_size", "before": "fonts_no_track", "after": "fonts_reached",
+      "expect": {"outcome":"COMPLETED","target":[40,460,640,520],"sliderStatus":"UNAVAILABLE"}
+    },
+    {
+      "id": "drag_target_offscreen", "step": "increase_font_size", "before": "fonts_offscreen_end", "after": "fonts_offscreen_end",
+      "expect": {"outcome":"WAITING","target":[40,460,720,520],"sliderStatus":"UNAVAILABLE"}
+    },
+    {
+      "id": "drag_track_outside_control", "step": "increase_font_size", "before": "fonts_bad_track", "after": "fonts_bad_track",
+      "expect": {"outcome":"WAITING","target":[40,460,640,520],"sliderStatus":"UNAVAILABLE"}
+    },
+    {
+      "id": "drag_rtl_track", "step": "increase_font_size", "before": "fonts_rtl", "after": "fonts_rtl",
+      "expect": {"outcome":"WAITING","target":[40,460,640,520],"sliderStatus":"READY","start":[460,490],"end":[220,490]}
+    },
+    {
+      "id": "drag_vertical_track", "step": "increase_font_size", "before": "fonts_vertical", "after": "fonts_vertical",
+      "expect": {"outcome":"WAITING","target":[310,300,370,1000],"sliderStatus":"READY","start":[340,800],"end":[340,500]}
+    },
+    {
+      "id": "password_blocks_target", "step": "open_display", "before": "credentials", "after": "credentials",
+      "expect": {"outcome":"BLOCKED","blocked":true}
+    },
+    {
+      "id": "payment_does_not_complete", "step": "open_display", "before": "settings", "after": "payment",
+      "expect": {"outcome":"BLOCKED","target":[20,100,350,170],"start":[185,135]}
+    }
+  ]
+}
