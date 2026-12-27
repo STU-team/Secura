@@ -46,7 +46,7 @@ class UsageGuideLoaderTest {
 
     @Test
     fun rejectsBlankHintNegativeTimeoutAndInvalidProgress() {
-        assertInvalid(fontGuide.replace("点字体大小，看看文字预览", " "), "hintFull")
+        assertInvalid(fontGuide.replace("向上滑找字体，点字体与显示或字体大小", " "), "hintFull")
         assertInvalid(fontGuide.replace("15000", "-1"), "timeoutMs")
         assertInvalid(fontGuide.replace("\"minProgress\": 0.75", "\"minProgress\": 1.5"), "minProgress")
     }

@@ -41,8 +41,11 @@
             "显示与亮度",
             "显示和亮度"
           ],
-          "allTexts": [
-            "字体大小"
+          "anyMarkers": [
+            "字体大小",
+            "字体与显示",
+            "自动调节亮度",
+            "屏幕色温调节"
           ]
         }
       },
@@ -61,13 +64,17 @@
           "显示与亮度",
           "显示和亮度"
         ],
-        "allTexts": [
-          "字体大小"
+        "anyMarkers": [
+          "字体大小",
+          "字体与显示",
+          "自动调节亮度",
+          "屏幕色温调节"
         ]
       },
       "target": {
         "texts": [
-          "字体大小"
+          "字体大小",
+          "字体与显示"
         ]
       },
       "action": {
@@ -87,8 +94,8 @@
         }
       },
       "timeoutMs": 15000,
-      "hintFull": "点字体大小，看看文字预览",
-      "hintShort": "点字体大小",
+      "hintFull": "向上滑找字体，点字体与显示或字体大小",
+      "hintShort": "找到字体选项并点开",
       "onWrong": "STAY_CURRENT_STEP"
     },
     {
@@ -102,12 +109,23 @@
           "预览"
         ]
       },
-      "target": {
-        "classNames": [
-          "android.widget.SeekBar"
-        ],
-        "preferClickable": false
-      },
+      "target": [
+        {
+          "classNames": [
+            "com.color.support.widget.seekbar.ColorSectionSeekBar"
+          ],
+          "parentResourceIds": [
+            "com.android.settings:id/font_seek_bar"
+          ],
+          "preferClickable": false
+        },
+        {
+          "classNames": [
+            "android.widget.SeekBar"
+          ],
+          "preferClickable": false
+        }
+      ],
       "action": {
         "type": "DRAG",
         "overlayTouchMode": "SHIELD_OUTSIDE_HOLE",
@@ -121,7 +139,18 @@
           ],
           "preferClickable": false
         },
-        "minProgress": 0.75
+        "minProgress": 0.75,
+        "alternatives": [
+          {
+            "classNames": [
+              "com.color.support.widget.seekbar.ColorSectionSeekBar"
+            ],
+            "parentResourceIds": [
+              "com.android.settings:id/font_seek_bar"
+            ],
+            "preferClickable": false
+          }
+        ]
       },
       "timeoutMs": 20000,
       "hintFull": "按住圆点往右拖，看字变大",

@@ -128,7 +128,8 @@ object UsageGuideLoader {
         val packages = json.strings("packages")
         require(packages.isNotEmpty()) { "page.packages 不能为空" }
         return PageCondition(
-            packages, json.strings("allTexts"), json.strings("anyTexts"), json.strings("forbiddenTexts")
+            packages, json.strings("allTexts"), json.strings("anyTexts"), json.strings("forbiddenTexts"),
+            json.strings("anyMarkers")
         )
     }
 
@@ -169,7 +170,10 @@ object UsageGuideLoader {
         }
         "SLIDER_REACHED" -> SuccessCondition.SliderReached(
             selector(json.required("target").objectValue("success.target")),
-            json.progress("minProgress") ?: throw IllegalArgumentException("缺少 minProgress")
+            json.progress("minProgress") ?: throw IllegalArgumentException("缺少 minProgress"),
+            json.present("alternatives")?.let {
+                json.array("alternatives").map { item -> selector(item.objectValue("alternatives")) }
+            }.orEmpty()
         )
         "EVENT_CONFIRMED" -> SuccessCondition.EventConfirmed
         "STOP_BEFORE_CONFIRM" -> SuccessCondition.StopBeforeConfirm

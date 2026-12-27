@@ -93,11 +93,11 @@ object StepOutcomeEvaluator {
         after: List<PageNode>,
         screen: ScreenRect
     ): StepOutcome {
-        val original = TargetLocator.locate(listOf(condition.target), before, screen)?.node
+        val original = TargetLocator.locate(condition.alternatives + condition.target, before, screen)?.node
             ?: return StepOutcome.WAITING
-        val updated = TargetLocator.locate(listOf(condition.target), after, screen)?.node
+        val updated = TargetLocator.locate(condition.alternatives + condition.target, after, screen)?.node
             ?: return StepOutcome.WAITING
-        if (original.resourceId != updated.resourceId || original.parentResourceId != updated.parentResourceId ||
+        if (original.className != updated.className || original.resourceId != updated.resourceId || original.parentResourceId != updated.parentResourceId ||
             original.rangeMin != updated.rangeMin || original.rangeMax != updated.rangeMax
         ) return StepOutcome.WAITING
         val previous = original.sliderProgress()

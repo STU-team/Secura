@@ -249,6 +249,48 @@ class UsageGuidePracticeTest {
         }
     }
 
+    @Test
+    fun realmeDisplayNeedsScrollingBeforeFontEntryAppears() {
+        val display = node("显示与亮度")
+        val first = snapshot(display, node("自动调节亮度"), node("屏幕色温调节"))
+        val entry = PageStepMatcher.resolveEntry(guide, first, screen)
+        assertEquals("open_font_size", entry?.stepId)
+        assertNull(entry?.targetRect)
+        assertEquals(StepOutcome.COMPLETED,
+            StepOutcomeEvaluator.evaluate(guide.steps.first(), snapshot(node("设置"), display), first, screen))
+        val row = ScreenRect(48, 1109, 208, 1152)
+        val scrolled = snapshot(display, node("字体与显示", row), node("屏幕色温调节"))
+        assertEquals(row, PageStepMatcher.resolveEntry(guide, scrolled, screen)?.targetRect)
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(
+            guide.steps[1], scrolled, snapshot(node("字体与显示"), node("字体大小"), node("预览")), screen
+        ))
+    }
+
+    @Test
+    fun realmeFontAndDisplaySlidersUseDifferentParents() {
+        val viewport = ScreenRect(0, 0, 720, 1600)
+        val bounds = ScreenRect(80, 1367, 639, 1423)
+        val font = node("1", bounds).copy(
+            className = "com.color.support.widget.seekbar.ColorSectionSeekBar",
+            parentResourceId = "com.android.settings:id/font_seek_bar"
+        )
+        val zoom = font.copy(parentResourceId = "com.android.settings:id/display_seek_bar",
+            bounds = ScreenRect(80, 1524, 639, 1536))
+        fun page(vararg sliders: PageNode) =
+            snapshot(node("预览"), node("字体大小"), node("显示大小"), *sliders)
+        val result = PageStepMatcher.resolveEntry(guide, page(zoom, font), viewport)
+        assertEquals(bounds, result?.targetRect)
+        assertNull(result?.dragEndPoint)
+        assertNull(PageStepMatcher.resolveEntry(guide, page(zoom), viewport)?.targetRect)
+        assertNull(PageStepMatcher.resolveEntry(guide, page(font.copy(parentResourceId = "")), viewport)?.targetRect)
+        val step = guide.steps.last()
+        val initial = font.copy(rangeMin = 0.0, rangeMax = 4.0, rangeCurrent = 1.0)
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(step, page(font), page(font), viewport))
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(
+            step, page(initial, zoom), page(initial.copy(rangeCurrent = 3.0), zoom), viewport
+        ))
+    }
+
     private fun snapshot(vararg nodes: PageNode) = PageSnapshot(pkg, nodes.toList())
     private fun node(text: String, bounds: ScreenRect = button) = PageNode(text, "", true, bounds)
 }

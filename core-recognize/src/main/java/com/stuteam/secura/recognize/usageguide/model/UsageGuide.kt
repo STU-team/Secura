@@ -38,7 +38,8 @@ data class PageCondition(
     val packages: List<String>,
     val allTexts: List<String> = emptyList(),
     val anyTexts: List<String> = emptyList(),
-    val forbiddenTexts: List<String> = emptyList()
+    val forbiddenTexts: List<String> = emptyList(),
+    val anyMarkers: List<String> = emptyList()
 )
 
 data class TargetSelector(
@@ -66,7 +67,8 @@ sealed interface SuccessCondition {
         val checked: Boolean?,
         val selected: Boolean?
     ) : SuccessCondition
-    data class SliderReached(val target: TargetSelector, val minProgress: Double) : SuccessCondition
+    data class SliderReached(val target: TargetSelector, val minProgress: Double,
+        val alternatives: List<TargetSelector> = emptyList()) : SuccessCondition
     data object EventConfirmed : SuccessCondition
     data object StopBeforeConfirm : SuccessCondition
 }

@@ -95,6 +95,7 @@ object PageStepMatcher {
             }
             condition.allTexts.all(::contains) &&
                 (condition.anyTexts.isEmpty() || condition.anyTexts.any(::contains)) &&
+                (condition.anyMarkers.isEmpty() || condition.anyMarkers.any(::contains)) &&
                 condition.forbiddenTexts.none(::contains)
         }
     }
