@@ -50,7 +50,8 @@ data class TargetSelector(
     val classNames: List<String> = emptyList(),
     val preferClickable: Boolean = true,
     val regionHint: RegionHint? = null,
-    val parentResourceIds: List<String> = emptyList()
+    val parentResourceIds: List<String> = emptyList(),
+    val containerLabels: List<String> = emptyList()
 )
 
 data class ActionSpec(
@@ -71,6 +72,7 @@ sealed interface SuccessCondition {
     data class SliderReached(val target: TargetSelector, val minProgress: Double,
         val alternatives: List<TargetSelector> = emptyList()) : SuccessCondition
     data object BrightnessIncreased : SuccessCondition
+    data object MediaVolumeIncreased : SuccessCondition
     data object EventConfirmed : SuccessCondition
     data object StopBeforeConfirm : SuccessCondition
 }

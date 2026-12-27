@@ -6,11 +6,15 @@ data class PageSnapshot(
     val nodes: List<PageNode>,
     val isGameCategory: Boolean = false,
     val systemFontScale: Float? = null,
-    val userBrightness: UserBrightness? = null
+    val userBrightness: UserBrightness? = null,
+    val mediaVolume: MediaVolume? = null
 )
 
 /** 当前模式对应的用户亮度设置值，不能用随环境变化的屏幕输出值代替。 */
 data class UserBrightness(val automatic: Boolean, val value: Double)
+
+/** 媒体流在当前输出端的音量档位与上限，由采集端提供。 */
+data class MediaVolume(val level: Int, val maximum: Int, val output: String)
 
 enum class PageWindowType { APPLICATION, SYSTEM, INPUT_METHOD, ACCESSIBILITY_OVERLAY, OTHER }
 
@@ -39,7 +43,8 @@ data class PageNode private constructor(
     val rangeMax: Double?,
     val rangeCurrent: Double?,
     val window: PageWindowSource?,
-    val sliderTrack: SliderTrack?
+    val sliderTrack: SliderTrack?,
+    val containerLabel: String
 ) {
     init {
         // copy() 也必须遵守这个约束。
@@ -66,13 +71,14 @@ data class PageNode private constructor(
             rangeMax: Double? = null,
             rangeCurrent: Double? = null,
             window: PageWindowSource? = null,
-            sliderTrack: SliderTrack? = null
+            sliderTrack: SliderTrack? = null,
+            containerLabel: String = ""
         ): PageNode = PageNode(
             if (password) "" else text,
             if (password) "" else desc,
             clickable, bounds, resourceId, parentResourceId, className, packageName,
             enabled, checkable, checked, selected, scrollable, password,
-            rangeMin, rangeMax, rangeCurrent, window, sliderTrack
+            rangeMin, rangeMax, rangeCurrent, window, sliderTrack, containerLabel
         )
     }
 }

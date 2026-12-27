@@ -105,9 +105,9 @@ object UsageGuideLoader {
             require(action != null) { "真实 App 练习步骤必须配置 action" }
             require(targets.isNotEmpty() || action.type == ActionType.SWIPE) { "该动作必须配置 target" }
         }
-        if (success == SuccessCondition.BrightnessIncreased) {
+        if (success == SuccessCondition.BrightnessIncreased || success == SuccessCondition.MediaVolumeIncreased) {
             require(action?.type == ActionType.DRAG && action.targetProgress == null && targets.isNotEmpty()) {
-                "亮度练习需要有明确目标的相对拖动"
+                "亮度和媒体音量练习需要有明确目标的相对拖动"
             }
         }
         if (success is SuccessCondition.SliderReached) {
@@ -144,7 +144,7 @@ object UsageGuideLoader {
             json.strings("texts"), json.strings("descs"), json.strings("resourceIds"),
             json.strings("classNames"), json.boolean("preferClickable") ?: true,
             json.present("regionHint")?.let { json.enum<RegionHint>("regionHint") },
-            json.strings("parentResourceIds")
+            json.strings("parentResourceIds"), json.strings("containerLabels")
         )
         require((selector.texts + selector.descs + selector.resourceIds + selector.classNames).isNotEmpty()) {
             "target 必须提供文字、描述、资源 ID 或控件类型"
@@ -181,6 +181,7 @@ object UsageGuideLoader {
                 json.array("alternatives").map { item -> selector(item.objectValue("alternatives")) }
             }.orEmpty()
         )
+        "MEDIA_VOLUME_INCREASED" -> SuccessCondition.MediaVolumeIncreased
         "BRIGHTNESS_INCREASED" -> SuccessCondition.BrightnessIncreased
         "EVENT_CONFIRMED" -> SuccessCondition.EventConfirmed
         "STOP_BEFORE_CONFIRM" -> SuccessCondition.StopBeforeConfirm

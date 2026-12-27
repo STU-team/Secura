@@ -1,5 +1,6 @@
 package com.stuteam.secura.recognize.usageguide
 
+import com.stuteam.secura.recognize.MediaVolume
 import com.stuteam.secura.recognize.PageNode
 import com.stuteam.secura.recognize.PageSnapshot
 import com.stuteam.secura.recognize.PageWindowSource
@@ -372,7 +373,7 @@ class UsageGuidePracticeTest {
         assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(toggle, off, off, viewport))
         assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(toggle, off, on, viewport))
         assertEquals(StepOutcome.ALREADY_AT_TARGET, StepOutcomeEvaluator.evaluate(toggle, on, on, viewport))
-        val drag = controls.steps.last()
+        val drag = controls.steps.single { it.id == "increase_brightness" }
         val result = PageStepMatcher.resolve(controls.id, drag, on, viewport)
         assertEquals(brightnessBounds, result.targetRect)
         assertNull(result.dragEndPoint)
@@ -389,6 +390,35 @@ class UsageGuidePracticeTest {
         assertEquals(StepOutcome.WAITING,
             StepOutcomeEvaluator.evaluate(drag, before, sample(1975.0, false), viewport, gesture))
         assertEquals(StepOutcome.WRONG_DIRECTION, StepOutcomeEvaluator.evaluate(drag, after, before, viewport, gesture))
+    }
+
+    @Test
+    fun realmeMediaVolumeRequiresLabeledSliderAndChangeOnSameOutput() {
+        val controls = (UsageGuideLoader.load("setting/sys_quick_controls.json",
+            checkNotNull(javaClass.getResource("/setting/sys_quick_controls.json")).readText()
+        ) as GuideLoadResult.Loaded).value
+        val step = controls.steps.last()
+        val mediaBounds = ScreenRect(110, 716, 672, 772)
+        val media = node("", mediaBounds).copy(className = "com.color.support.widget.seekbar.ColorSeekBar",
+            parentResourceId = "$pkg:id/seekbar", containerLabel = "媒体音量")
+        val ringer = media.copy(bounds = ScreenRect(110, 870, 672, 926), containerLabel = "铃声音量")
+        val alarm = media.copy(bounds = ScreenRect(110, 1178, 672, 1234), containerLabel = "闹钟音量")
+        fun sound(level: Int, output: String = "speaker", mediaRow: PageNode = media) =
+            snapshot(node("声音与振动"), node("媒体音量"), node("铃声音量"), alarm, ringer, mediaRow)
+                .copy(mediaVolume = MediaVolume(level, 16, output))
+        val before = sound(10)
+        val after = sound(12)
+        val drag = StepActionEvidence(ObservedAction.DRAG, pkg, targetMatched = true)
+        assertEquals(step.id, PageStepMatcher.resolveEntry(controls, before, screen)?.stepId)
+        assertEquals(mediaBounds, PageStepMatcher.resolve(controls.id, step, before, screen).targetRect)
+        assertNull(PageStepMatcher.resolve(controls.id, step, sound(10, mediaRow = media.copy(containerLabel = "")), screen).targetRect)
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(step, before, after, screen, drag))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(step, before, before, screen, drag))
+        assertEquals(StepOutcome.WAITING,
+            StepOutcomeEvaluator.evaluate(step, before, after, screen, drag.copy(targetMatched = false)))
+        assertEquals(StepOutcome.WAITING,
+            StepOutcomeEvaluator.evaluate(step, before, sound(12, "headphones"), screen, drag))
+        assertEquals(StepOutcome.WRONG_DIRECTION, StepOutcomeEvaluator.evaluate(step, after, before, screen, drag))
     }
 
     private fun snapshot(vararg nodes: PageNode) = PageSnapshot(pkg, nodes.toList())

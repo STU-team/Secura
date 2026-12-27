@@ -79,6 +79,42 @@
       "hintShort": "往右拖亮度滑块",
       "onWrong": "STAY_CURRENT_STEP",
       "canStartHere": false
+    },
+    {
+      "id": "increase_media_volume",
+      "page": {
+        "packages": [
+          "com.android.settings"
+        ],
+        "allTexts": [
+          "声音与振动",
+          "媒体音量",
+          "铃声音量"
+        ]
+      },
+      "target": {
+        "classNames": [
+          "com.color.support.widget.seekbar.ColorSeekBar"
+        ],
+        "parentResourceIds": [
+          "com.android.settings:id/seekbar"
+        ],
+        "containerLabels": [
+          "媒体音量"
+        ],
+        "preferClickable": false
+      },
+      "action": {
+        "type": "DRAG",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "MEDIA_VOLUME_INCREASED"
+      },
+      "timeoutMs": 25000,
+      "hintFull": "打开声音与振动，把媒体音量往右拖一格",
+      "hintShort": "往右拖媒体音量",
+      "onWrong": "STAY_CURRENT_STEP"
     }
   ]
 }

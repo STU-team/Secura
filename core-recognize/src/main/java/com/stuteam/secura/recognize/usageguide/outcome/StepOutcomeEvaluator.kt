@@ -87,21 +87,31 @@ object StepOutcomeEvaluator {
                 }
             }
             is SuccessCondition.SliderReached -> sliderOutcome(success, beforeNodes, afterNodes, screen)
-            SuccessCondition.BrightnessIncreased -> {
-                val updatedTarget = TargetLocator.locate(step.targets, afterNodes, screen)?.node
+            SuccessCondition.BrightnessIncreased, SuccessCondition.MediaVolumeIncreased -> {
                 val original = beforeTarget?.node
-                if (original == null || updatedTarget == null || original.resourceId != updatedTarget.resourceId ||
-                    original.className != updatedTarget.className || action?.action != ObservedAction.DRAG ||
-                    !action.targetMatched || action.packageName != after.packageName
+                val updated = TargetLocator.locate(step.targets, afterNodes, screen)?.node
+                if (original == null || updated == null || original.resourceId != updated.resourceId ||
+                    original.className != updated.className || original.containerLabel != updated.containerLabel ||
+                    action?.action != ObservedAction.DRAG || !action.targetMatched ||
+                    action.packageName != after.packageName
                 ) return StepOutcome.WAITING
 
-                val previous = before.userBrightness ?: return StepOutcome.WAITING
-                val current = after.userBrightness ?: return StepOutcome.WAITING
-                if (!previous.value.isFinite() || !current.value.isFinite() || previous.automatic != current.automatic) {
-                    return StepOutcome.WAITING
+                if (success == SuccessCondition.BrightnessIncreased) {
+                    val previous = before.userBrightness ?: return StepOutcome.WAITING
+                    val current = after.userBrightness ?: return StepOutcome.WAITING
+                    if (!previous.value.isFinite() || !current.value.isFinite() ||
+                        previous.automatic != current.automatic
+                    ) return StepOutcome.WAITING
+                    relativeDragOutcome(previous.value, current.value)
+                } else {
+                    val previous = before.mediaVolume ?: return StepOutcome.WAITING
+                    val current = after.mediaVolume ?: return StepOutcome.WAITING
+                    if (previous.output.isBlank() || previous.output != current.output || previous.maximum <= 0 ||
+                        previous.maximum != current.maximum || previous.level !in 0..previous.maximum ||
+                        current.level !in 0..current.maximum
+                    ) return StepOutcome.WAITING
+                    relativeDragOutcome(previous.level.toDouble(), current.level.toDouble())
                 }
-                if (current.value < previous.value) StepOutcome.WRONG_DIRECTION
-                else completedIf(current.value > previous.value)
             }
             SuccessCondition.EventConfirmed -> {
                 val expected = when (step.action?.type) {
@@ -115,6 +125,12 @@ object StepOutcomeEvaluator {
             }
             is SuccessCondition.PageMatch, SuccessCondition.StopBeforeConfirm -> StepOutcome.WAITING
         }
+    }
+
+    private fun relativeDragOutcome(previous: Double, current: Double): StepOutcome = when {
+        current > previous -> StepOutcome.COMPLETED
+        current < previous -> StepOutcome.WRONG_DIRECTION
+        else -> StepOutcome.WAITING
     }
 
     private fun PageNode.hasLabel(label: String) = text.normalized() == label || desc.normalized() == label

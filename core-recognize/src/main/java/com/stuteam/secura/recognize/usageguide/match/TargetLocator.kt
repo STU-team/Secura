@@ -42,6 +42,9 @@ internal object TargetLocator {
     ): Int? {
         if (selector.classNames.isNotEmpty() && node.className !in selector.classNames) return null
         if (selector.parentResourceIds.isNotEmpty() && node.parentResourceId !in selector.parentResourceIds) return null
+        if (selector.containerLabels.isNotEmpty() &&
+            selector.containerLabels.none { it.normalized() == node.containerLabel.normalized() }
+        ) return null
         if (selector.regionHint?.let { !inRegion(it, bounds.center(), screen) } == true) return null
 
         val idMatch = node.resourceId.isNotEmpty() && node.resourceId in selector.resourceIds
