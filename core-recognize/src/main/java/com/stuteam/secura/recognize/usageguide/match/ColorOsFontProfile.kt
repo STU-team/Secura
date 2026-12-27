@@ -18,7 +18,7 @@ internal object ColorOsFontProfile {
             slider.className == "com.color.support.widget.seekbar.ColorSectionSeekBar"
 
     fun pendingApply(nodes: List<PageNode>, screen: ScreenRect): TargetLocator.Target? {
-        if (fontLabel(nodes) != "中号") return null
+        if (fontLabel(nodes).isNullOrBlank()) return null
         return TargetLocator.locate(
             listOf(TargetSelector(resourceIds = listOf(applyId), classNames = listOf("android.widget.Button"))),
             nodes.filter { it.clickable && it.text.normalized() == "应用" },
