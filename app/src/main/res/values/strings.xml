@@ -176,4 +176,5 @@
     <string name="guide_preview">课程预览，暂不能跟练</string>
     <string name="guide_self">只做提示，由您自己操作</string>
     <string name="guide_timeout_summary">点「自动息屏」，练习设为 %1$d 分钟。选中后立即生效。</string>
+    <string name="guide_wireless_self">请自己选择。需要密码或配对时，引导会停止。</string>
 </resources>

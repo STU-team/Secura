@@ -101,6 +101,10 @@ object UsageGuideLoader {
         }
         if (success == SuccessCondition.StopBeforeConfirm) {
             require(action == null && targets.isEmpty()) { "安全截断步骤不能配置动作或高亮目标" }
+        } else if (action?.type == ActionType.INPUT_SELF) {
+            require(targets.isEmpty() && action.overlayTouchMode == OverlayTouchMode.FREE_PRACTICE &&
+                success is SuccessCondition.PageMatch
+            ) { "自主选择不能指定输入框或代操作，须用返回页面核验" }
         } else if (mode != TeachingMode.KNOWLEDGE) {
             require(action != null) { "真实 App 练习步骤必须配置 action" }
             require(targets.isNotEmpty() || action.type == ActionType.SWIPE) { "该动作必须配置 target" }

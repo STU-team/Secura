@@ -1,0 +1,110 @@
+{
+  "id": "sys_wifi",
+  "title": "连接 Wi-Fi",
+  "category": "setting",
+  "wave": "P0",
+  "mode": "FULL",
+  "appProfile": "coloros_wireless",
+  "targetPackage": "com.coloros.wirelesssettings",
+  "steps": [
+    {
+      "id": "enable_wireless",
+      "page": {
+        "packages": [
+          "com.coloros.wirelesssettings"
+        ],
+        "allTexts": [
+          "WLAN"
+        ],
+        "forbiddenTexts": [
+          "蓝牙"
+        ]
+      },
+      "target": {
+        "resourceIds": [
+          "com.coloros.wirelesssettings:id/switchWidget"
+        ],
+        "classNames": [
+          "android.widget.Switch"
+        ]
+      },
+      "action": {
+        "type": "TOGGLE",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "NODE_STATE",
+        "target": {
+          "resourceIds": [
+            "com.coloros.wirelesssettings:id/switchWidget"
+          ],
+          "classNames": [
+            "android.widget.Switch"
+          ]
+        },
+        "checked": true
+      },
+      "timeoutMs": 20000,
+      "hintFull": "点开 WLAN 开关",
+      "hintShort": "打开 WLAN",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "choose_own",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.coloros.wirelesssettings"
+        ],
+        "allTexts": [
+          "WLAN"
+        ],
+        "forbiddenTexts": [
+          "蓝牙"
+        ],
+        "requiredTargets": [
+          {
+            "resourceIds": [
+              "com.coloros.wirelesssettings:id/switchWidget"
+            ],
+            "classNames": [
+              "android.widget.Switch"
+            ]
+          }
+        ]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.coloros.wirelesssettings"
+          ],
+          "allTexts": [
+            "WLAN"
+          ],
+          "forbiddenTexts": [
+            "蓝牙"
+          ],
+          "requiredTargets": [
+            {
+              "texts": [
+                "已连接"
+              ],
+              "classNames": [
+                "android.widget.TextView"
+              ]
+            }
+          ]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "只选自家网络，后续请自己操作",
+      "hintShort": "点自家网络",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

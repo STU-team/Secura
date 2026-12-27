@@ -71,6 +71,11 @@ object StepOutcomeEvaluator {
             val destinationBefore = PageStepMatcher.matchingNodes(success.page, before, screen)
             val destinationAfter = PageStepMatcher.matchingNodes(success.page, after, screen)
             if (destinationBefore != null || destinationAfter == null) return StepOutcome.WAITING
+            // 自动重连和后台扫描也可能更新列表。自主选择课必须看到本轮目标行的点击。
+            if (step.action?.type == ActionType.INPUT_SELF &&
+                (action?.action != ObservedAction.CLICK || !action.targetMatched ||
+                    action.packageName != before.packageName || before.packageName != after.packageName)
+            ) return StepOutcome.WAITING
             val duration = success.screenTimeoutMs ?: return StepOutcome.COMPLETED
             val previous = before.screenTimeoutMs ?: return StepOutcome.WAITING
             val label = step.targets.singleOrNull()?.texts?.singleOrNull()?.normalized() ?: return StepOutcome.WAITING

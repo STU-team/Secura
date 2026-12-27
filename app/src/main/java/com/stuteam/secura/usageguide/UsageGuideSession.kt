@@ -35,6 +35,7 @@ import com.stuteam.secura.recognize.PageNode
 import com.stuteam.secura.recognize.PageSnapshot
 import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.usageguide.match.ColorOsTimeoutProfile
+import com.stuteam.secura.recognize.usageguide.match.ColorOsWirelessProfile
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
 import com.stuteam.secura.recognize.usageguide.model.ActionType
 import com.stuteam.secura.recognize.usageguide.model.GuideLoadResult
@@ -62,23 +63,22 @@ object UsageGuideSteps {
         UsageStep("点开家人的聊天框", listOf("取消", "搜索")),
         UsageStep("按住说话松开发送", listOf("按住 说话", "按住说话", "语音"))
     )
-    private val wifi = listOf(
-        UsageStep("点进 WLAN 选项", listOf("WLAN", "Wi-Fi", "无线网", "Network")),
-        UsageStep("点家里无线网名字", listOf("搜索", "可用网络", "Wi-Fi", "WLAN")),
-        UsageStep("输入密码点连接", listOf("密码", "连接"))
-    )
     private val phoneCall = listOf(
         UsageStep("点底部拨号或联系人", listOf("拨号", "电话", "联系人", "Phone")),
         UsageStep("点家人名字打电话", listOf("搜索", "拨号")),
         UsageStep("点绿色圆钮拨打", listOf("拨号", "呼叫"))
     )
 
-    fun stepsFor(guideId: String, fallbackSummary: String): List<UsageStep> = when (guideId) {
+    fun usesSettingsGuide(guideId: String): Boolean = guideId == "sys_font_size" ||
+        guideId == ColorOsTimeoutProfile.GUIDE_ID || ColorOsWirelessProfile.handles(guideId)
+
+    fun hasSteps(guideId: String): Boolean = usesSettingsGuide(guideId) || stepsFor(guideId).isNotEmpty()
+
+    fun stepsFor(guideId: String): List<UsageStep> = when (guideId) {
         "wx_video_call" -> wxVideo
         "wx_voice_message" -> wxVoice
-        "sys_wifi" -> wifi
         "phone_call" -> phoneCall
-        else -> listOf(UsageStep(fallbackSummary.take(12), emptyList()))
+        else -> emptyList()
     }
 }
 
@@ -104,6 +104,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var canvasView: UsageGuideCanvasView? = null
     private val touchShields = mutableListOf<Pair<View, WindowManager.LayoutParams>>()
     private var settingsGuide: UsageGuide? = null
+    private var wireless: WirelessPractice? = null
     private var fontScaleAtStart: Float? = null
     private var pendingFrame: PageSnapshot? = null
     private var confirmClickedAt: Long? = null
@@ -121,10 +122,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
     }
 
-    fun start(guideId: String, summary: String) {
+    fun start(guideId: String) {
+        if (!UsageGuideSteps.hasSteps(guideId)) return
         GuardController.exit()
         if (isActive) release()
-        settingsGuide = if (guideId == "sys_font_size" || guideId == ColorOsTimeoutProfile.GUIDE_ID) {
+        val isWireless = ColorOsWirelessProfile.handles(guideId)
+        settingsGuide = if (UsageGuideSteps.usesSettingsGuide(guideId)) {
             val path = "guides/setting/$guideId.json"
             val loaded = runCatching {
                 service.assets.open(path).bufferedReader().use { UsageGuideLoader.load(path, it.readText()) }
@@ -135,12 +138,13 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 Toast.makeText(service, "这项引导暂不可用", Toast.LENGTH_SHORT).show()
                 return
             }
-            ColorOsTimeoutProfile.forStart(guide, screenTimeout())
+            if (isWireless) guide else ColorOsTimeoutProfile.forStart(guide, screenTimeout())
         } else null
-        fontScaleAtStart = settingsGuide?.let { fontScale() }
+        wireless = if (isWireless) settingsGuide?.let(::WirelessPractice) else null
+        fontScaleAtStart = if (guideId == "sys_font_size") fontScale() else null
         pendingFrame = null
         confirmClickedAt = null
-        steps = UsageGuideSteps.stepsFor(guideId, summary)
+        steps = UsageGuideSteps.stepsFor(guideId)
         stepIndex = 0
         missTicks = 0
         lastAdvanceAt = 0L
@@ -158,7 +162,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
         if (pkg == service.packageName) return
         val guide = settingsGuide
         if (guide != null) {
-            if (pkg != SETTINGS_PACKAGE) return
+            if (pkg != guide.targetPackage) return
+            if (wireless != null && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                wireless?.onClick(event.source, event.eventTime)
+            }
             if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && pendingFrame != null) {
                 val source = event.source
                 val hit = if (guide.id == ColorOsTimeoutProfile.GUIDE_ID) {
@@ -207,6 +214,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         pendingFrame = null
         confirmClickedAt = null
         settingsGuide = null
+        wireless = null
     }
 
     private fun scheduleSoon() {
@@ -235,7 +243,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
 
     private fun advancePrev() {
         if (settingsGuide != null) {
-            if (service.rootInActiveWindow?.packageName?.toString() == SETTINGS_PACKAGE) {
+            if (service.rootInActiveWindow?.packageName?.toString() == settingsGuide?.targetPackage) {
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             }
             return
@@ -262,6 +270,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val pkg = root?.packageName?.toString().orEmpty()
         // 回到安引自己的页面时先藏起教学层，切回目标 App 自动恢复
         if (pkg == service.packageName) {
+            if (wireless != null) {
+                release()
+                return
+            }
             pendingFrame = null
             confirmClickedAt = null
             canvasView?.visibility = View.GONE
@@ -539,6 +551,20 @@ class UsageGuideSession(private val service: AccessibilityService) {
             renderStep(null, "正在确认设置", false)
             return
         }
+        val metrics = service.resources.displayMetrics
+        val screen = ScreenRect(0, 0, metrics.widthPixels, metrics.heightPixels)
+        wireless?.let { lesson ->
+            val prompt = lesson.inspect(root, screen)
+            when {
+                prompt == null -> {
+                    release()
+                    Toast.makeText(service, "引导已停，请自行确认", Toast.LENGTH_SHORT).show()
+                }
+                prompt.done -> finishGuide()
+                else -> renderStep(prompt.bounds, prompt.hint, prompt.bounds != null)
+            }
+            return
+        }
         if (pkg != SETTINGS_PACKAGE) {
             pendingFrame = null
             confirmClickedAt = null
@@ -590,8 +616,6 @@ class UsageGuideSession(private val service: AccessibilityService) {
             Toast.makeText(service, "已停止引导，请自己处理密码", Toast.LENGTH_SHORT).show()
             return
         }
-        val metrics = service.resources.displayMetrics
-        val screen = ScreenRect(0, 0, metrics.widthPixels, metrics.heightPixels)
         val current = PageSnapshot(
             pkg, nodes, systemFontScale = if (timeout) null else fontScale(),
             screenTimeoutMs = if (timeout) screenTimeout() else null

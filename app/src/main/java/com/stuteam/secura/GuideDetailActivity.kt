@@ -19,6 +19,7 @@ import com.stuteam.secura.usageguide.GuideForm
 import com.stuteam.secura.usageguide.UsageGuideCatalog
 import com.stuteam.secura.usageguide.UsageGuideItem
 import com.stuteam.secura.usageguide.UsageGuideUi
+import com.stuteam.secura.usageguide.UsageGuideSteps
 
 /** 精简引导详情：一行动作短句 + 必要提示 + 直接打开目标应用 */
 class GuideDetailActivity : AppCompatActivity() {
@@ -82,9 +83,29 @@ class GuideDetailActivity : AppCompatActivity() {
             marginLp(top = 2, bottom = 16)
         )
 
+        // 开发目录中只有简介的课仍可查看，不能靠点一次「完成」冒充跟练成功。
+        if (item.form != GuideForm.KNOWLEDGE && !UsageGuideSteps.hasSteps(item.id)) {
+            content.addView(UsageGuideUi.text(this, getString(R.string.guide_preview), 18f, R.color.guide_ink, true),
+                marginLp(bottom = 16))
+            val preview = buildTargetIntent()?.takeIf { item.form == GuideForm.FULL }
+            if (preview == null) {
+                content.addView(makeActionButton("返回选课", primary = true) { finish() })
+            } else {
+                content.addView(makeActionButton("仅打开应用", primary = true) {
+                    runCatching { startActivity(preview) }.onFailure {
+                        Toast.makeText(this, R.string.guide_launch_failed, Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+            return
+        }
         val guideReady = canRunGuide()
         if (item.id == "sys_font_size" || item.id == ColorOsTimeoutProfile.GUIDE_ID) {
             content.addView(UsageGuideUi.text(this, getString(R.string.guide_self), 17f, R.color.guide_ink),
+                marginLp(bottom = 12))
+        }
+        if (item.id == "sys_wifi" || item.id == "sys_bluetooth") {
+            content.addView(UsageGuideUi.text(this, getString(R.string.guide_wireless_self), 17f, R.color.guide_ink),
                 marginLp(bottom = 12))
         }
         if (!guideReady && buildTargetIntent() != null) {
@@ -150,7 +171,7 @@ class GuideDetailActivity : AppCompatActivity() {
                 return
             }
         }
-        service.startUsageGuide(item.id, item.summary)
+        service.startUsageGuide(item.id)
         finish()
     }
 
@@ -159,8 +180,8 @@ class GuideDetailActivity : AppCompatActivity() {
     private fun buildTargetIntent(): Intent? = when {
         item.id == "sys_font_size" || item.id == ColorOsTimeoutProfile.GUIDE_ID ->
             Intent(Settings.ACTION_DISPLAY_SETTINGS)
-        item.id == "sys_wifi" ->
-            Intent(Settings.ACTION_WIFI_SETTINGS)
+        item.id == "sys_wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
+        item.id == "sys_bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
         item.launchKind == "package" -> {
             if (item.launchTarget.isBlank()) null
             else packageManager.getLaunchIntentForPackage(item.launchTarget)?.apply {

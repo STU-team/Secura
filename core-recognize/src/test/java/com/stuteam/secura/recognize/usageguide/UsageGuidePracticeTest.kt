@@ -407,7 +407,7 @@ class UsageGuidePracticeTest {
         val control = PageNode("", "关闭", true, button, packageName = bluetoothPackage,
             resourceId = "$bluetoothPackage:id/switchWidget", className = "android.widget.Switch")
         fun read(node: PageNode, activePackage: String = bluetoothPackage) =
-            com.stuteam.secura.recognize.usageguide.match.ColorOsBluetoothProfile.withSwitchState(activePackage, node)
+            com.stuteam.secura.recognize.usageguide.match.ColorOsWirelessProfile.withSwitchState(activePackage, node)
         assertTrue(read(control).checkable)
         assertFalse(read(control).checked)
         assertTrue(read(control.copy(desc = "开启")).checked)

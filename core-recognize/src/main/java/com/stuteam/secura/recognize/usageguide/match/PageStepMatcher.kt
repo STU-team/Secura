@@ -115,8 +115,8 @@ object PageStepMatcher {
                 condition.forbiddenTexts.none(::contains) &&
                 condition.requiredTargets.all { TargetLocator.locate(listOf(it), nodes, screen) != null }
         } ?: return null
-        return if (condition.allTexts.any { it.normalized() == "蓝牙" }) {
-            matched.map { ColorOsBluetoothProfile.withSwitchState(snapshot.packageName, it) }
+        return if (snapshot.packageName == ColorOsWirelessProfile.PACKAGE) {
+            matched.map { ColorOsWirelessProfile.withSwitchState(snapshot.packageName, it) }
         } else {
             matched
         }
