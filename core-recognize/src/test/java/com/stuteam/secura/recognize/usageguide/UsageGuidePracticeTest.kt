@@ -345,6 +345,40 @@ class UsageGuidePracticeTest {
         assertFalse(read(control, pkg).checkable)
     }
 
+    @Test
+    fun realmeQuickControlsRequireFlashlightSwitchAndUseActualState() {
+        val systemUi = "com.android.systemui"
+        val viewport = ScreenRect(0, 0, 720, 1600)
+        val bounds = ScreenRect(64, 851, 206, 1021)
+        val tile = PageNode("", "手电筒", true, bounds, className = "android.widget.Switch", checkable = true)
+        val label = node("手电筒", ScreenRect(105, 959, 165, 987)).copy(className = "android.widget.TextView")
+        val brightnessBounds = ScreenRect(52, 1301, 570, 1381)
+        val brightness = PageNode("", "屏幕亮度", false, brightnessBounds,
+            className = "android.widget.SeekBar", resourceId = "$systemUi:id/slider")
+        val automatic = PageNode("", "自动亮度", true, ScreenRect(588, 1301, 668, 1381),
+            className = "android.widget.CheckBox", resourceId = "$systemUi:id/brightness_auto_icon",
+            checkable = true, checked = true)
+        fun shade(vararg rows: PageNode) = PageSnapshot(systemUi, listOf(label, brightness, automatic) + rows)
+        val controls = (UsageGuideLoader.load("setting/sys_quick_controls.json",
+            checkNotNull(javaClass.getResource("/setting/sys_quick_controls.json")).readText()
+        ) as GuideLoadResult.Loaded).value
+        val toggle = controls.steps.single()
+        val off = shade(tile)
+        val on = shade(tile.copy(checked = true))
+        assertEquals(bounds, PageStepMatcher.resolveEntry(controls, off, viewport)?.targetRect)
+        assertNull(PageStepMatcher.resolveEntry(controls, shade(), viewport)?.targetRect)
+        assertNull(PageStepMatcher.resolveEntry(controls, on, viewport)?.targetRect)
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(toggle, off, off, viewport))
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(toggle, off, on, viewport))
+        assertEquals(StepOutcome.ALREADY_AT_TARGET, StepOutcomeEvaluator.evaluate(toggle, on, on, viewport))
+        val drag = guide.steps.last().copy(page = toggle.page, targets = listOf(TargetSelector(
+            resourceIds = listOf("$systemUi:id/slider"), classNames = listOf("android.widget.SeekBar")
+        )))
+        val result = PageStepMatcher.resolve(controls.id, drag, off, viewport)
+        assertEquals(brightnessBounds, result.targetRect)
+        assertNull(result.dragEndPoint)
+    }
+
     private fun snapshot(vararg nodes: PageNode) = PageSnapshot(pkg, nodes.toList())
     private fun node(text: String, bounds: ScreenRect = button) = PageNode(text, "", true, bounds)
 }

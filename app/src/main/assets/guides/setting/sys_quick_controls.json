@@ -1,0 +1,51 @@
+{
+  "id": "sys_quick_controls",
+  "title": "手电筒、亮度与音量",
+  "category": "setting",
+  "wave": "P0",
+  "mode": "FULL",
+  "appProfile": "coloros_settings",
+  "targetPackage": "com.android.settings",
+  "steps": [
+    {
+      "id": "enable_flashlight",
+      "page": {
+        "packages": [
+          "com.android.systemui"
+        ],
+        "allTexts": [
+          "手电筒",
+          "屏幕亮度"
+        ]
+      },
+      "target": {
+        "descs": [
+          "手电筒"
+        ],
+        "classNames": [
+          "android.widget.Switch"
+        ]
+      },
+      "action": {
+        "type": "TOGGLE",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "NODE_STATE",
+        "target": {
+          "descs": [
+            "手电筒"
+          ],
+          "classNames": [
+            "android.widget.Switch"
+          ]
+        },
+        "checked": true
+      },
+      "timeoutMs": 15000,
+      "hintFull": "下拉控制中心，点手电筒",
+      "hintShort": "打开手电筒",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}
