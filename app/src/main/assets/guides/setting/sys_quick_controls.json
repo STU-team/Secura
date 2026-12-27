@@ -46,6 +46,39 @@
       "hintFull": "下拉控制中心，点手电筒",
       "hintShort": "打开手电筒",
       "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "increase_brightness",
+      "page": {
+        "packages": [
+          "com.android.systemui"
+        ],
+        "allTexts": [
+          "手电筒",
+          "屏幕亮度"
+        ]
+      },
+      "target": {
+        "resourceIds": [
+          "com.android.systemui:id/slider"
+        ],
+        "classNames": [
+          "android.widget.SeekBar"
+        ],
+        "preferClickable": false
+      },
+      "action": {
+        "type": "DRAG",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "BRIGHTNESS_INCREASED"
+      },
+      "timeoutMs": 15000,
+      "hintFull": "把屏幕亮度滑块往右拖一点",
+      "hintShort": "往右拖亮度滑块",
+      "onWrong": "STAY_CURRENT_STEP",
+      "canStartHere": false
     }
   ]
 }

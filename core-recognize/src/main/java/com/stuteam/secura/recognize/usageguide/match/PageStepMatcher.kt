@@ -25,7 +25,7 @@ object PageStepMatcher {
         val first = guide.steps.firstOrNull() ?: return null
         val risk = riskReason(snapshot)
         if (risk != null) return blockedResult(guide.id, first.id, risk)
-        val entry = guide.steps.singleOrNull { matchingNodes(it.page, snapshot, screen) != null }
+        val entry = guide.steps.singleOrNull { it.canStartHere && matchingNodes(it.page, snapshot, screen) != null }
             ?: return null
         return resolve(guide.id, entry, snapshot, screen)
     }

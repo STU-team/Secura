@@ -105,6 +105,11 @@ object UsageGuideLoader {
             require(action != null) { "真实 App 练习步骤必须配置 action" }
             require(targets.isNotEmpty() || action.type == ActionType.SWIPE) { "该动作必须配置 target" }
         }
+        if (success == SuccessCondition.BrightnessIncreased) {
+            require(action?.type == ActionType.DRAG && action.targetProgress == null && targets.isNotEmpty()) {
+                "亮度练习需要有明确目标的相对拖动"
+            }
+        }
         if (success is SuccessCondition.SliderReached) {
             require(action?.type == ActionType.DRAG && (action.targetProgress ?: -1.0) >= success.minProgress) {
                 "滑块示范进度不得低于验收进度"
@@ -120,7 +125,8 @@ object UsageGuideLoader {
             }
         }
         return UsageGuideStep(
-            json.id("id"), page, targets, action, success, timeout, full, short, json.enum("onWrong")
+            json.id("id"), page, targets, action, success, timeout, full, short, json.enum("onWrong"),
+            json.boolean("canStartHere") ?: true
         )
     }
 
@@ -175,6 +181,7 @@ object UsageGuideLoader {
                 json.array("alternatives").map { item -> selector(item.objectValue("alternatives")) }
             }.orEmpty()
         )
+        "BRIGHTNESS_INCREASED" -> SuccessCondition.BrightnessIncreased
         "EVENT_CONFIRMED" -> SuccessCondition.EventConfirmed
         "STOP_BEFORE_CONFIRM" -> SuccessCondition.StopBeforeConfirm
         else -> throw IllegalArgumentException("未知 success.type：$type")

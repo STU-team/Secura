@@ -5,8 +5,12 @@ data class PageSnapshot(
     val packageName: String,
     val nodes: List<PageNode>,
     val isGameCategory: Boolean = false,
-    val systemFontScale: Float? = null
+    val systemFontScale: Float? = null,
+    val userBrightness: UserBrightness? = null
 )
+
+/** 当前模式对应的用户亮度设置值，不能用随环境变化的屏幕输出值代替。 */
+data class UserBrightness(val automatic: Boolean, val value: Double)
 
 enum class PageWindowType { APPLICATION, SYSTEM, INPUT_METHOD, ACCESSIBILITY_OVERLAY, OTHER }
 

@@ -31,7 +31,8 @@ data class UsageGuideStep(
     val timeoutMs: Long,
     val hintFull: String,
     val hintShort: String,
-    val onWrong: WrongActionPolicy
+    val onWrong: WrongActionPolicy,
+    val canStartHere: Boolean = true
 )
 
 data class PageCondition(
@@ -69,6 +70,7 @@ sealed interface SuccessCondition {
     ) : SuccessCondition
     data class SliderReached(val target: TargetSelector, val minProgress: Double,
         val alternatives: List<TargetSelector> = emptyList()) : SuccessCondition
+    data object BrightnessIncreased : SuccessCondition
     data object EventConfirmed : SuccessCondition
     data object StopBeforeConfirm : SuccessCondition
 }

@@ -18,7 +18,7 @@ enum class StepOutcome {
     WAITING, COMPLETED, ALREADY_AT_TARGET, WRONG_DIRECTION, BLOCKED, STOP_BEFORE_CONFIRM
 }
 
-enum class ObservedAction { CLICK, LONG_CLICK, SCROLL }
+enum class ObservedAction { CLICK, LONG_CLICK, SCROLL, DRAG }
 
 data class StepActionEvidence(
     val action: ObservedAction,
@@ -87,6 +87,22 @@ object StepOutcomeEvaluator {
                 }
             }
             is SuccessCondition.SliderReached -> sliderOutcome(success, beforeNodes, afterNodes, screen)
+            SuccessCondition.BrightnessIncreased -> {
+                val updatedTarget = TargetLocator.locate(step.targets, afterNodes, screen)?.node
+                val original = beforeTarget?.node
+                if (original == null || updatedTarget == null || original.resourceId != updatedTarget.resourceId ||
+                    original.className != updatedTarget.className || action?.action != ObservedAction.DRAG ||
+                    !action.targetMatched || action.packageName != after.packageName
+                ) return StepOutcome.WAITING
+
+                val previous = before.userBrightness ?: return StepOutcome.WAITING
+                val current = after.userBrightness ?: return StepOutcome.WAITING
+                if (!previous.value.isFinite() || !current.value.isFinite() || previous.automatic != current.automatic) {
+                    return StepOutcome.WAITING
+                }
+                if (current.value < previous.value) StepOutcome.WRONG_DIRECTION
+                else completedIf(current.value > previous.value)
+            }
             SuccessCondition.EventConfirmed -> {
                 val expected = when (step.action?.type) {
                     ActionType.TAP, ActionType.TOGGLE -> ObservedAction.CLICK

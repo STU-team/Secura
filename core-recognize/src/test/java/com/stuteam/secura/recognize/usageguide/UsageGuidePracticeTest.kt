@@ -5,6 +5,7 @@ import com.stuteam.secura.recognize.PageSnapshot
 import com.stuteam.secura.recognize.PageWindowSource
 import com.stuteam.secura.recognize.PageWindowType
 import com.stuteam.secura.recognize.ScreenRect
+import com.stuteam.secura.recognize.UserBrightness
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
 import com.stuteam.secura.recognize.usageguide.model.ActionType
 import com.stuteam.secura.recognize.usageguide.model.GuideLoadResult
@@ -362,7 +363,7 @@ class UsageGuidePracticeTest {
         val controls = (UsageGuideLoader.load("setting/sys_quick_controls.json",
             checkNotNull(javaClass.getResource("/setting/sys_quick_controls.json")).readText()
         ) as GuideLoadResult.Loaded).value
-        val toggle = controls.steps.single()
+        val toggle = controls.steps.first()
         val off = shade(tile)
         val on = shade(tile.copy(checked = true))
         assertEquals(bounds, PageStepMatcher.resolveEntry(controls, off, viewport)?.targetRect)
@@ -371,12 +372,23 @@ class UsageGuidePracticeTest {
         assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(toggle, off, off, viewport))
         assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(toggle, off, on, viewport))
         assertEquals(StepOutcome.ALREADY_AT_TARGET, StepOutcomeEvaluator.evaluate(toggle, on, on, viewport))
-        val drag = guide.steps.last().copy(page = toggle.page, targets = listOf(TargetSelector(
-            resourceIds = listOf("$systemUi:id/slider"), classNames = listOf("android.widget.SeekBar")
-        )))
-        val result = PageStepMatcher.resolve(controls.id, drag, off, viewport)
+        val drag = controls.steps.last()
+        val result = PageStepMatcher.resolve(controls.id, drag, on, viewport)
         assertEquals(brightnessBounds, result.targetRect)
         assertNull(result.dragEndPoint)
+
+        fun sample(value: Double, automatic: Boolean = true) =
+            on.copy(userBrightness = UserBrightness(automatic, value))
+        val before = sample(1827.0)
+        val after = sample(1975.0)
+        val gesture = StepActionEvidence(ObservedAction.DRAG, systemUi, targetMatched = true)
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(drag, before, after, viewport, gesture))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(drag, before, after, viewport))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(drag, before, on, viewport, gesture))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(drag, before, before, viewport, gesture))
+        assertEquals(StepOutcome.WAITING,
+            StepOutcomeEvaluator.evaluate(drag, before, sample(1975.0, false), viewport, gesture))
+        assertEquals(StepOutcome.WRONG_DIRECTION, StepOutcomeEvaluator.evaluate(drag, after, before, viewport, gesture))
     }
 
     private fun snapshot(vararg nodes: PageNode) = PageSnapshot(pkg, nodes.toList())
