@@ -141,6 +141,16 @@ class LessonEngine(
     }
 
     /**
+     * C-16 多信号裁决 / C-22 风险播报发现风险时主动安全停止（如密码字段动作、
+     * 支付/验证码高危页、洞外高危误触）。进入 [LessonState.SAFETY_STOPPED] 硬锁，
+     * 与 [onOutcome] 的 BLOCKED/STOP_BEFORE_CONFIRM 走同一套锁定与清矩形逻辑。
+     */
+    fun blockWithReason(
+        reason: String?,
+        checklist: List<String> = emptyList()
+    ): LessonResult = enterSafety(reason, checklist)
+
+    /**
      * 记录一次错误操作（洞外误触、点错位置、长按过短等，由 C-16 裁决后调用）。
      * 停留在当前步并进入纠错态，连续错误计数 +1。
      */
