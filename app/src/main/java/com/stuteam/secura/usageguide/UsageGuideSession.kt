@@ -72,6 +72,30 @@ object UsageGuideSteps {
         UsageStep("点绿色圆钮拨打", listOf("拨号", "呼叫"))
     )
 
+    data class ContactClickRoute(
+        val fromStepId: String,
+        val matchLabels: List<String>,
+        val toStepId: String
+    )
+
+    val contactClickRoutes: Map<String, List<ContactClickRoute>> = mapOf(
+        "wx_location" to listOf(
+            ContactClickRoute("choose_location_mode", listOf("共享实时位置"), "open_realtime_share"),
+            ContactClickRoute("choose_location_mode", listOf("发送位置"), "confirm_send_location")
+        ),
+        "wx_add_friend" to listOf(
+            ContactClickRoute("input_friend_number", listOf("扫一扫"), "scan_qr_code")
+        ),
+        "phone_call" to listOf(
+            ContactClickRoute("open_dialpad", listOf("通话", "最近", "通话记录"), "recent_callback")
+        )
+    )
+
+    val contactBranchEnds: Map<String, Set<String>> = mapOf(
+        "wx_location" to setOf("confirm_send_location", "open_realtime_share"),
+        "wx_add_friend" to setOf("scan_qr_code")
+    )
+
     private val contactJsonIds = setOf(
         "wx_video_call", "wx_voice_message", "wx_voice_call", "wx_location", "phone_call",
         "wx_answer_call", "wx_add_friend", "wx_send_photo", "wx_forward_collect"
@@ -215,6 +239,31 @@ class UsageGuideSession(private val service: AccessibilityService) {
             val allowed = cg.steps.flatMap { it.page.packages }.toSet()
             if (pkg !in allowed) return
             if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                val curStep = cg.steps.getOrNull(contactStepIndex)
+                val routes = UsageGuideSteps.contactClickRoutes[cg.id].orEmpty()
+                    .filter { it.fromStepId == curStep?.id }
+                if (routes.isNotEmpty()) {
+                    fun nrm(s: String) = s.replace(Regex("\\s+"), "")
+                    val labels = mutableListOf<String>()
+                    event.text?.forEach { if (!it.isNullOrBlank()) labels.add(nrm(it.toString())) }
+                    event.source?.text?.toString()?.let { if (it.isNotBlank()) labels.add(nrm(it)) }
+                    event.source?.contentDescription?.toString()?.let { if (it.isNotBlank()) labels.add(nrm(it)) }
+                    for (route in routes) {
+                        if (route.matchLabels.any { m -> labels.any { lbl -> lbl == nrm(m) } }) {
+                            val dest = cg.steps.indexOfFirst { it.id == route.toStepId }
+                            if (dest >= 0) {
+                                contactStepIndex = dest
+                                lastAdvanceAt = android.os.SystemClock.uptimeMillis()
+                                nextButton?.text = if (dest >= cg.steps.lastIndex ||
+                                    cg.steps[dest].id in UsageGuideSteps.contactBranchEnds[cg.id].orEmpty()
+                                ) "完成" else "下一步"
+                                handler.removeCallbacks(tickRunnable)
+                                handler.postDelayed(tickRunnable, 350L)
+                                return
+                            }
+                        }
+                    }
+                }
                 val clicked = Rect()
                 event.source?.getBoundsInScreen(clicked)
                 val target = lastTarget
@@ -281,7 +330,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
             if (now - lastAdvanceAt < 650L) return
             lastAdvanceAt = now
             val lastIndex = contactGuide?.steps?.lastIndex ?: 0
-            if (contactStepIndex >= lastIndex) {
+            val curId = contactGuide?.steps?.getOrNull(contactStepIndex)?.id
+            val branchEnds = UsageGuideSteps.contactBranchEnds[contactGuide?.id].orEmpty()
+            if (contactStepIndex >= lastIndex || curId in branchEnds) {
                 finishGuide()
                 return
             }
@@ -314,15 +365,23 @@ class UsageGuideSession(private val service: AccessibilityService) {
             return
         }
         if (contactGuide != null) {
-            if (contactStepIndex > 0) {
+            val cg = contactGuide!!
+            val curId = cg.steps.getOrNull(contactStepIndex)?.id
+            val routeBack = UsageGuideSteps.contactClickRoutes[cg.id].orEmpty()
+                .firstOrNull { it.toStepId == curId }
+            val hubIndex = if (routeBack != null) cg.steps.indexOfFirst { it.id == routeBack.fromStepId } else -1
+            if (hubIndex >= 0) {
+                contactStepIndex = hubIndex
+            } else if (contactStepIndex > 0) {
                 contactStepIndex--
-                nextButton?.text = "下一步"
-                missTicks = 0
-                handler.removeCallbacks(tickRunnable)
-                handler.postDelayed(tickRunnable, 120L)
             } else {
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                return
             }
+            nextButton?.text = "下一步"
+            missTicks = 0
+            handler.removeCallbacks(tickRunnable)
+            handler.postDelayed(tickRunnable, 120L)
             return
         }
         if (stepIndex <= 0) return
@@ -856,10 +915,15 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val succ = step.success
         if (step.action?.type == ActionType.INPUT_SELF &&
             succ is SuccessCondition.PageMatch &&
-            contactStepIndex < guide.steps.lastIndex &&
             now - lastContactAutoAt >= 800L &&
             pageConditionMet(succ.page, pkg, nodes)
         ) {
+            if (contactStepIndex >= guide.steps.lastIndex ||
+                step.id in UsageGuideSteps.contactBranchEnds[guide.id].orEmpty()
+            ) {
+                finishGuide()
+                return
+            }
             contactStepIndex++
             lastContactAutoAt = now
             step = guide.steps[contactStepIndex]
@@ -875,7 +939,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 result = matcher.resolve(guide.id, step, snapshot, screen)
             }
         }
-        nextButton?.text = if (contactStepIndex >= guide.steps.lastIndex) "完成" else "下一步"
+        val isTerminal = contactStepIndex >= guide.steps.lastIndex ||
+            step.id in UsageGuideSteps.contactBranchEnds[guide.id].orEmpty()
+        nextButton?.text = if (isTerminal) "完成" else "下一步"
         if (result.blocked) {
             renderStep(null, result.blockReason ?: "请退出当前弹窗", false)
             return

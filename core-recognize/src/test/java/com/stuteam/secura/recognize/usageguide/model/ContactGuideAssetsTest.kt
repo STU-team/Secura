@@ -155,6 +155,31 @@ class ContactGuideAssetsTest {
         assertTrue(matcher.resolve(photo.id, photo.steps[4], plusMenu, screen).targetFound)
     }
 
+    @Test
+    fun branchTerminalStepsResolveOnTheirTargetPages() {
+        val location = loadGuide("wx_location")
+        val sendStep = location.steps.single { it.id == "confirm_send_location" }
+        val shareStep = location.steps.single { it.id == "open_realtime_share" }
+        val hubStep = location.steps.single { it.id == "choose_location_mode" }
+        assertEquals(OverlayTouchMode.FREE_PRACTICE, hubStep.action?.overlayTouchMode)
+        val sendPage = snapshot("com.tencent.mm", node("发送", l = 560, t = 40, r = 680, b = 100, clickable = true))
+        assertTrue(matcher.resolve(location.id, sendStep, sendPage, screen).targetFound)
+        val sharePage = snapshot("com.tencent.mm", node("共享位置", l = 220, t = 1380, r = 500, b = 1460, clickable = true))
+        assertTrue(matcher.resolve(location.id, shareStep, sharePage, screen).targetFound)
+
+        val addFriend = loadGuide("wx_add_friend")
+        val scanStep = addFriend.steps.single { it.id == "scan_qr_code" }
+        val scanPage = snapshot("com.tencent.mm", node("", desc = "扫一扫", l = 240, t = 30, r = 480, b = 90), node("", desc = "相册", l = 630, t = 30, r = 710, b = 90))
+        val scanRes = matcher.resolve(addFriend.id, scanStep, scanPage, screen)
+        assertTrue(scanRes.pageMatched)
+        assertTrue(scanRes.targetFound)
+
+        val phone = loadGuide("phone_call")
+        val recentStep = phone.steps.single { it.id == "recent_callback" }
+        assertEquals(ActionType.INPUT_SELF, recentStep.action?.type)
+        assertTrue(recentStep.success is SuccessCondition.PageMatch)
+    }
+
     private fun loadGuide(id: String): UsageGuide {
         val result = UsageGuideLoader.load("contact/$id.json", resource("/contact/$id.json"))
         assertTrue("load $id failed: $result", result is GuideLoadResult.Loaded)

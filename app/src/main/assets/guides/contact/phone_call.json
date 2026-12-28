@@ -25,7 +25,7 @@
       ],
       "action": {
         "type": "TAP",
-        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+        "overlayTouchMode": "FREE_PRACTICE"
       },
       "success": {
         "type": "PAGE_MATCH",
@@ -106,6 +106,41 @@
       "timeoutMs": 20000,
       "hintFull": "核对号码后自己点绿键拨出",
       "hintShort": "核对后点绿键",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "recent_callback",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.coloros.contacts",
+          "com.android.contacts",
+          "com.android.dialer",
+          "com.coloros.dialer"
+        ],
+        "anyTexts": ["通话", "最近", "联系人", "拨号"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.coloros.contacts",
+            "com.android.contacts",
+            "com.android.dialer",
+            "com.coloros.dialer"
+          ],
+          "requiredTargets": [
+            { "texts": ["挂断"], "descs": ["挂断"] }
+          ]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "点家人的通话记录，核对后拨出",
+      "hintShort": "点记录回拨家人",
       "onWrong": "STAY_CURRENT_STEP"
     }
   ]
