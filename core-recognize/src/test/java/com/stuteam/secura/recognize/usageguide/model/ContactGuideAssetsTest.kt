@@ -13,13 +13,14 @@ import org.junit.Test
 
 class ContactGuideAssetsTest {
     private val ids = listOf(
-        "wx_video_call", "wx_voice_message", "wx_voice_call", "wx_location", "phone_call"
+        "wx_video_call", "wx_voice_message", "wx_voice_call", "wx_location", "phone_call",
+        "wx_answer_call", "wx_add_friend", "wx_send_photo", "wx_forward_collect"
     )
     private val screen = ScreenRect(0, 0, 720, 1600)
     private val matcher = PageStepMatcher
 
     @Test
-    fun allFiveContactGuidesLoadAndPassCatalogValidation() {
+    fun allNineContactGuidesLoadAndPassCatalogValidation() {
         val sources = ids.associate { "contact/$it.json" to resource("/contact/$it.json") }
         val loaded = UsageGuideLoader.loadCatalog(sources)
         assertTrue(loaded.toString(), loaded is GuideLoadResult.Loaded)
@@ -123,6 +124,35 @@ class ContactGuideAssetsTest {
         assertTrue(locked.blocked)
         assertNotNull(locked.blockReason)
         assertFalse(matcher.resolve(phone.id, phone.steps[0], snapshot("com.tencent.mm", node("拨号")), screen).pageMatched)
+    }
+
+    @Test
+    fun p1GuidesResolveTargetsAndKeepIncomingCallUserDriven() {
+        val answer = loadGuide("wx_answer_call")
+        assertEquals(ActionType.INPUT_SELF, answer.steps[0].action?.type)
+        assertTrue(answer.steps[0].canStartHere)
+        assertFalse(answer.steps[1].canStartHere)
+        val ringing = snapshot("com.tencent.mm", node("", desc = "接听", l = 60, t = 1350, r = 260, b = 1550, clickable = true))
+        val acceptResult = matcher.resolve(answer.id, answer.steps[1], ringing, screen)
+        assertTrue(acceptResult.pageMatched)
+        assertTrue(acceptResult.targetFound)
+        assertFalse(acceptResult.blocked)
+
+        val forward = loadGuide("wx_forward_collect")
+        val menu = snapshot("com.tencent.mm", node("转发", l = 80, t = 700, r = 180, b = 760))
+        assertTrue(matcher.resolve(forward.id, forward.steps[4], menu, screen).targetFound)
+        val confirm = snapshot("com.tencent.mm", node("发送", l = 560, t = 40, r = 680, b = 100, clickable = true))
+        val confirmRes = matcher.resolve(forward.id, forward.steps.last(), confirm, screen)
+        assertTrue(confirmRes.targetFound)
+        assertEquals(OverlayTouchMode.FREE_PRACTICE, forward.steps.last().action?.overlayTouchMode)
+
+        val addFriend = loadGuide("wx_add_friend")
+        val profile = snapshot("com.tencent.mm", node("添加到通讯录", l = 100, t = 1200, r = 620, b = 1280, clickable = true))
+        assertTrue(matcher.resolve(addFriend.id, addFriend.steps[4], profile, screen).targetFound)
+
+        val photo = loadGuide("wx_send_photo")
+        val plusMenu = snapshot("com.tencent.mm", node("相册", l = 40, t = 1180, r = 160, b = 1240))
+        assertTrue(matcher.resolve(photo.id, photo.steps[4], plusMenu, screen).targetFound)
     }
 
     private fun loadGuide(id: String): UsageGuide {

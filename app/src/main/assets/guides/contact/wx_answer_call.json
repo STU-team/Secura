@@ -1,0 +1,61 @@
+{
+  "id": "wx_answer_call",
+  "title": "接听微信来电",
+  "category": "contact",
+  "wave": "P1",
+  "mode": "FULL",
+  "appProfile": "wechat",
+  "targetPackage": "com.tencent.mm",
+  "steps": [
+    {
+      "id": "wait_real_call",
+      "page": {
+        "packages": ["com.tencent.mm"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "requiredTargets": [
+            { "texts": ["接听"], "descs": ["接听"] }
+          ]
+        }
+      },
+      "timeoutMs": 60000,
+      "hintFull": "请家人现在打微信电话过来",
+      "hintShort": "等家人打过来",
+      "onWrong": "STAY_CURRENT_STEP",
+      "canStartHere": true
+    },
+    {
+      "id": "tap_green_accept",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "requiredTargets": [
+          { "texts": ["接听"], "descs": ["接听"] }
+        ]
+      },
+      "target": [
+        { "descs": ["接听"] },
+        { "texts": ["接听"] }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["挂断"]
+      },
+      "timeoutMs": 20000,
+      "hintFull": "点绿键接听，红键是不接",
+      "hintShort": "点绿键接听",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

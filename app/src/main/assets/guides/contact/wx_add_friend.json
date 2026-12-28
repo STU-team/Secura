@@ -1,0 +1,167 @@
+{
+  "id": "wx_add_friend",
+  "title": "加微信好友",
+  "category": "contact",
+  "wave": "P1",
+  "mode": "FULL",
+  "appProfile": "wechat",
+  "targetPackage": "com.tencent.mm",
+  "steps": [
+    {
+      "id": "open_contacts",
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["微信", "通讯录"],
+        "forbiddenTexts": ["新的朋友"]
+      },
+      "target": [
+        { "texts": ["通讯录"], "regionHint": "BOTTOM" },
+        { "descs": ["通讯录"], "regionHint": "BOTTOM" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "allTexts": ["新的朋友"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点底部的通讯录",
+      "hintShort": "点底部通讯录",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "tap_new_friends",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "allTexts": ["新的朋友"]
+      },
+      "target": [
+        { "texts": ["新的朋友"] },
+        { "descs": ["新的朋友"] }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["朋友推荐消息", "添加朋友"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点新的朋友这一项",
+      "hintShort": "点新的朋友",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "tap_add_friend_entry",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "allTexts": ["新的朋友"]
+      },
+      "target": [
+        { "texts": ["添加朋友"] },
+        { "descs": ["添加朋友"] }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["微信号/手机号", "手机号/微信号"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点添加朋友入口",
+      "hintShort": "点添加朋友",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "input_friend_number",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["微信号", "手机号", "搜索"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "requiredTargets": [
+            { "texts": ["添加到通讯录"], "descs": ["添加到通讯录"] }
+          ]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "自己输入手机号再点搜索",
+      "hintShort": "输手机号搜索",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "tap_add_to_contacts",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "requiredTargets": [
+          { "texts": ["添加到通讯录"], "descs": ["添加到通讯录"] }
+        ]
+      },
+      "target": [
+        { "texts": ["添加到通讯录"] },
+        { "descs": ["添加到通讯录"] }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["发送"]
+      },
+      "timeoutMs": 15000,
+      "hintFull": "核对头像后点添加到通讯录",
+      "hintShort": "点添加到通讯录",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "send_friend_request",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "allTexts": ["发送"]
+      },
+      "target": [
+        { "texts": ["发送"] },
+        { "descs": ["发送"] }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["已发送"]
+      },
+      "timeoutMs": 15000,
+      "hintFull": "确认对方身份再点发送",
+      "hintShort": "确认后点发送",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

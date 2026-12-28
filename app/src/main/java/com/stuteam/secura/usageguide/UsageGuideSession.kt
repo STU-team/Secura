@@ -38,6 +38,8 @@ import com.stuteam.secura.recognize.usageguide.match.ColorOsTimeoutProfile
 import com.stuteam.secura.recognize.usageguide.match.ColorOsWirelessProfile
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
 import com.stuteam.secura.recognize.usageguide.model.OverlayTouchMode
+import com.stuteam.secura.recognize.usageguide.model.PageCondition
+import com.stuteam.secura.recognize.usageguide.model.SuccessCondition
 import com.stuteam.secura.recognize.usageguide.model.ActionType
 import com.stuteam.secura.recognize.usageguide.model.GuideLoadResult
 import com.stuteam.secura.recognize.usageguide.model.SliderGuideStatus
@@ -71,7 +73,8 @@ object UsageGuideSteps {
     )
 
     private val contactJsonIds = setOf(
-        "wx_video_call", "wx_voice_message", "wx_voice_call", "wx_location", "phone_call"
+        "wx_video_call", "wx_voice_message", "wx_voice_call", "wx_location", "phone_call",
+        "wx_answer_call", "wx_add_friend", "wx_send_photo", "wx_forward_collect"
     )
 
     fun usesContactJson(guideId: String): Boolean = guideId in contactJsonIds
@@ -850,7 +853,18 @@ class UsageGuideSession(private val service: AccessibilityService) {
         var step = guide.steps[contactStepIndex.coerceIn(0, guide.steps.lastIndex)]
         var result = matcher.resolve(guide.id, step, snapshot, screen)
         val now = android.os.SystemClock.uptimeMillis()
-        if (!result.pageMatched && now - lastContactAutoAt >= 800L) {
+        val succ = step.success
+        if (step.action?.type == ActionType.INPUT_SELF &&
+            succ is SuccessCondition.PageMatch &&
+            contactStepIndex < guide.steps.lastIndex &&
+            now - lastContactAutoAt >= 800L &&
+            pageConditionMet(succ.page, pkg, nodes)
+        ) {
+            contactStepIndex++
+            lastContactAutoAt = now
+            step = guide.steps[contactStepIndex]
+            result = matcher.resolve(guide.id, step, snapshot, screen)
+        } else if (!result.pageMatched && now - lastContactAutoAt >= 800L) {
             val matching = guide.steps.indices.filter {
                 it != contactStepIndex && matcher.resolve(guide.id, guide.steps[it], snapshot, screen).pageMatched
             }
@@ -870,6 +884,26 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val shield = step.action?.overlayTouchMode == OverlayTouchMode.SHIELD_OUTSIDE_HOLE &&
             targetRect != null
         renderStep(targetRect, step.hintShort, shield)
+    }
+
+    private fun pageConditionMet(cond: PageCondition, pkg: String, nodes: List<PageNode>): Boolean {
+        if (pkg !in cond.packages) return false
+        fun norm(s: String) = s.replace(Regex("\\s+"), "").lowercase()
+        val relevant = nodes.filter { it.packageName in cond.packages }
+        val labels = relevant.flatMap { listOf(norm(it.text), norm(it.desc)) }.filter { it.isNotEmpty() }
+        if (!cond.allTexts.all { want -> labels.any { it.contains(norm(want)) } }) return false
+        if (cond.anyTexts.isNotEmpty() && cond.anyTexts.none { want -> labels.any { it.contains(norm(want)) } }) return false
+        if (cond.forbiddenTexts.any { bad -> labels.any { it.contains(norm(bad)) } }) return false
+        if (!cond.requiredTargets.all { selector ->
+                relevant.any { node ->
+                    val idOk = selector.resourceIds.isNotEmpty() && node.resourceId in selector.resourceIds
+                    val textOk = selector.texts.isNotEmpty() && selector.texts.any { it1 -> norm(it1) == norm(node.text) }
+                    val descOk = selector.descs.isNotEmpty() && selector.descs.any { d -> norm(d) == norm(node.desc) }
+                    val clsOk = selector.classNames.isNotEmpty() && node.className in selector.classNames
+                    idOk || textOk || descOk || clsOk
+                }
+            }) return false
+        return true
     }
 
     private fun findTarget(root: AccessibilityNodeInfo?, keywords: List<String>): Rect? {
