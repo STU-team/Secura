@@ -37,6 +37,7 @@ import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.usageguide.match.ColorOsTimeoutProfile
 import com.stuteam.secura.recognize.usageguide.match.ColorOsWirelessProfile
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
+import com.stuteam.secura.recognize.usageguide.model.OverlayTouchMode
 import com.stuteam.secura.recognize.usageguide.model.ActionType
 import com.stuteam.secura.recognize.usageguide.model.GuideLoadResult
 import com.stuteam.secura.recognize.usageguide.model.SliderGuideStatus
@@ -69,10 +70,17 @@ object UsageGuideSteps {
         UsageStep("点绿色圆钮拨打", listOf("拨号", "呼叫"))
     )
 
+    private val contactJsonIds = setOf(
+        "wx_video_call", "wx_voice_message", "wx_voice_call", "wx_location", "phone_call"
+    )
+
+    fun usesContactJson(guideId: String): Boolean = guideId in contactJsonIds
+
     fun usesSettingsGuide(guideId: String): Boolean = guideId == "sys_font_size" ||
         guideId == ColorOsTimeoutProfile.GUIDE_ID || ColorOsWirelessProfile.handles(guideId)
 
-    fun hasSteps(guideId: String): Boolean = usesSettingsGuide(guideId) || stepsFor(guideId).isNotEmpty()
+    fun hasSteps(guideId: String): Boolean =
+        usesContactJson(guideId) || usesSettingsGuide(guideId) || stepsFor(guideId).isNotEmpty()
 
     fun stepsFor(guideId: String): List<UsageStep> = when (guideId) {
         "wx_video_call" -> wxVideo
@@ -104,6 +112,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var canvasView: UsageGuideCanvasView? = null
     private val touchShields = mutableListOf<Pair<View, WindowManager.LayoutParams>>()
     private var settingsGuide: UsageGuide? = null
+    private var contactGuide: UsageGuide? = null
+    private var contactStepIndex = 0
+    private var lastContactAutoAt = 0L
     private var wireless: WirelessPractice? = null
     private var fontScaleAtStart: Float? = null
     private var pendingFrame: PageSnapshot? = null
@@ -141,11 +152,25 @@ class UsageGuideSession(private val service: AccessibilityService) {
             if (isWireless) guide else ColorOsTimeoutProfile.forStart(guide, screenTimeout())
         } else null
         wireless = if (isWireless) settingsGuide?.let(::WirelessPractice) else null
+        contactGuide = if (UsageGuideSteps.usesContactJson(guideId)) {
+            val path = "guides/contact/$guideId.json"
+            val loaded = runCatching {
+                service.assets.open(path).bufferedReader().use { UsageGuideLoader.load(path, it.readText()) }
+            }.getOrNull()
+            val guide = (loaded as? GuideLoadResult.Loaded)?.value
+            if (guide == null || guide.id != guideId) {
+                release()
+                Toast.makeText(service, "这项引导暂不可用", Toast.LENGTH_SHORT).show()
+                return
+            }
+            guide
+        } else null
         fontScaleAtStart = if (guideId == "sys_font_size") fontScale() else null
         pendingFrame = null
         confirmClickedAt = null
         steps = UsageGuideSteps.stepsFor(guideId)
         stepIndex = 0
+        contactStepIndex = 0
         missTicks = 0
         lastAdvanceAt = 0L
         isActive = true
@@ -183,6 +208,26 @@ class UsageGuideSession(private val service: AccessibilityService) {
             ) scheduleSoon()
             return
         }
+        contactGuide?.let { cg ->
+            val allowed = cg.steps.flatMap { it.page.packages }.toSet()
+            if (pkg !in allowed) return
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                val clicked = Rect()
+                event.source?.getBoundsInScreen(clicked)
+                val target = lastTarget
+                if (!clicked.isEmpty && target != null &&
+                    target.contains(clicked.centerX(), clicked.centerY())
+                ) {
+                    advanceNext()
+                    return
+                }
+            }
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+            ) scheduleSoon()
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             val clicked = Rect()
             event.source?.let { node ->
@@ -214,6 +259,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         pendingFrame = null
         confirmClickedAt = null
         settingsGuide = null
+        contactGuide = null
         wireless = null
     }
 
@@ -225,6 +271,22 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private fun advanceNext() {
         if (settingsGuide != null) {
             refreshFrame()
+            return
+        }
+        if (contactGuide != null) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastAdvanceAt < 650L) return
+            lastAdvanceAt = now
+            val lastIndex = contactGuide?.steps?.lastIndex ?: 0
+            if (contactStepIndex >= lastIndex) {
+                finishGuide()
+                return
+            }
+            contactStepIndex++
+            missTicks = 0
+            nextButton?.text = if (contactStepIndex >= lastIndex) "完成" else "下一步"
+            handler.removeCallbacks(tickRunnable)
+            handler.postDelayed(tickRunnable, 350L)
             return
         }
         val now = android.os.SystemClock.uptimeMillis()
@@ -244,6 +306,18 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private fun advancePrev() {
         if (settingsGuide != null) {
             if (service.rootInActiveWindow?.packageName?.toString() == settingsGuide?.targetPackage) {
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            }
+            return
+        }
+        if (contactGuide != null) {
+            if (contactStepIndex > 0) {
+                contactStepIndex--
+                nextButton?.text = "下一步"
+                missTicks = 0
+                handler.removeCallbacks(tickRunnable)
+                handler.postDelayed(tickRunnable, 120L)
+            } else {
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             }
             return
@@ -287,6 +361,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val guide = settingsGuide
         if (guide != null) {
             refreshSettingsGuide(guide, root, pkg)
+            return
+        }
+        contactGuide?.let {
+            refreshContactGuide(it, root, pkg)
             return
         }
 
@@ -707,6 +785,91 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 }
             } else null
         )
+    }
+
+    private fun refreshContactGuide(guide: UsageGuide, root: AccessibilityNodeInfo?, pkg: String) {
+        if (root == null) {
+            renderStep(null, "正在识别当前页面", false)
+            return
+        }
+        val allowed = guide.steps.flatMap { it.page.packages }.toSet() + guide.targetPackage
+        if (pkg !in allowed) {
+            renderStep(null, "请回到刚才的应用", false)
+            return
+        }
+        val nodes = mutableListOf<PageNode>()
+        var passwordVisible = false
+        fun collect(node: AccessibilityNodeInfo?) {
+            if (node == null || nodes.size >= 600) return
+            if (node.packageName?.toString() == service.packageName) return
+            if (node.isPassword) {
+                passwordVisible = true
+                return
+            }
+            val text = node.text?.toString().orEmpty()
+            val desc = node.contentDescription?.toString().orEmpty()
+            if (node.isVisibleToUser && (text.isNotBlank() || desc.isNotBlank() || node.className != null)) {
+                val r = Rect()
+                node.getBoundsInScreen(r)
+                if (r.width() > 0 && r.height() > 0) {
+                    nodes.add(
+                        PageNode(
+                            text = text,
+                            desc = desc,
+                            clickable = node.isClickable,
+                            bounds = ScreenRect(r.left, r.top, r.right, r.bottom),
+                            resourceId = node.viewIdResourceName.orEmpty(),
+                            parentResourceId = "",
+                            className = node.className?.toString().orEmpty(),
+                            packageName = node.packageName?.toString() ?: pkg,
+                            enabled = node.isEnabled,
+                            checkable = node.isCheckable,
+                            checked = node.isChecked,
+                            selected = node.isSelected,
+                            scrollable = node.isScrollable,
+                            rangeMin = null,
+                            rangeMax = null,
+                            rangeCurrent = null
+                        )
+                    )
+                }
+            }
+            for (i in 0 until node.childCount) collect(node.getChild(i))
+        }
+        collect(root)
+        if (passwordVisible) {
+            release()
+            Toast.makeText(service, "密码请自己输入，跟练已退出", Toast.LENGTH_LONG).show()
+            return
+        }
+        val screenW = service.resources.displayMetrics.widthPixels
+        val screenH = service.resources.displayMetrics.heightPixels
+        val screen = ScreenRect(0, 0, screenW, screenH)
+        val snapshot = PageSnapshot(pkg, nodes)
+        val matcher = PageStepMatcher
+        var step = guide.steps[contactStepIndex.coerceIn(0, guide.steps.lastIndex)]
+        var result = matcher.resolve(guide.id, step, snapshot, screen)
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!result.pageMatched && now - lastContactAutoAt >= 800L) {
+            val matching = guide.steps.indices.filter {
+                it != contactStepIndex && matcher.resolve(guide.id, guide.steps[it], snapshot, screen).pageMatched
+            }
+            if (matching.size == 1) {
+                contactStepIndex = matching.first()
+                lastContactAutoAt = now
+                step = guide.steps[contactStepIndex]
+                result = matcher.resolve(guide.id, step, snapshot, screen)
+            }
+        }
+        nextButton?.text = if (contactStepIndex >= guide.steps.lastIndex) "完成" else "下一步"
+        if (result.blocked) {
+            renderStep(null, result.blockReason ?: "请退出当前弹窗", false)
+            return
+        }
+        val targetRect = result.targetRect?.let { Rect(it.left, it.top, it.right, it.bottom) }
+        val shield = step.action?.overlayTouchMode == OverlayTouchMode.SHIELD_OUTSIDE_HOLE &&
+            targetRect != null
+        renderStep(targetRect, step.hintShort, shield)
     }
 
     private fun findTarget(root: AccessibilityNodeInfo?, keywords: List<String>): Rect? {

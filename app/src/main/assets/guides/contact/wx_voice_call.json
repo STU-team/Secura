@@ -1,0 +1,145 @@
+{
+  "id": "wx_voice_call",
+  "title": "微信语音通话",
+  "category": "contact",
+  "wave": "P0",
+  "mode": "FULL",
+  "appProfile": "wechat",
+  "targetPackage": "com.tencent.mm",
+  "steps": [
+    {
+      "id": "open_contacts",
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["微信", "通讯录"],
+        "forbiddenTexts": ["新的朋友"]
+      },
+      "target": [
+        { "texts": ["通讯录"], "regionHint": "BOTTOM" },
+        { "descs": ["通讯录"], "regionHint": "BOTTOM" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["新的朋友", "群聊"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点底部的通讯录",
+      "hintShort": "点底部通讯录",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_search",
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["新的朋友", "群聊"]
+      },
+      "target": [
+        { "descs": ["搜索"], "regionHint": "TOP" },
+        { "texts": ["搜索"], "regionHint": "TOP" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "allTexts": ["取消"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点上方放大镜搜索家人",
+      "hintShort": "点上方搜索",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "pick_contact",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "allTexts": ["取消"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "forbiddenTexts": ["取消"],
+          "requiredTargets": [
+            { "classNames": ["android.widget.EditText"] }
+          ]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "输入家人名字，点头像进聊天",
+      "hintShort": "输名字进聊天",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "tap_more",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "forbiddenTexts": ["取消"],
+        "requiredTargets": [
+          { "classNames": ["android.widget.EditText"] }
+        ]
+      },
+      "target": [
+        { "descs": ["更多功能按钮"], "regionHint": "TOP_RIGHT" },
+        { "descs": ["更多"], "regionHint": "TOP_RIGHT" },
+        { "resourceIds": ["com.tencent.mm:id/toolbar_right_action"], "regionHint": "TOP_RIGHT" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "allTexts": ["视频通话", "语音通话"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点右上角的加号",
+      "hintShort": "点右上角的加号",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "choose_voice_call",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "allTexts": ["语音通话"]
+      },
+      "target": [
+        { "texts": ["语音通话"] },
+        { "descs": ["语音通话"] }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["挂断"]
+      },
+      "timeoutMs": 20000,
+      "hintFull": "点语音通话，结束按红键",
+      "hintShort": "点语音通话",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}
