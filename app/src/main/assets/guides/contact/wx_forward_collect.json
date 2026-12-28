@@ -1,0 +1,197 @@
+{
+  "id": "wx_forward_collect",
+  "title": "转发和收藏",
+  "category": "contact",
+  "wave": "P1",
+  "mode": "FULL",
+  "appProfile": "wechat",
+  "targetPackage": "com.tencent.mm",
+  "steps": [
+    {
+      "id": "open_contacts",
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["微信", "通讯录"],
+        "forbiddenTexts": ["新的朋友"]
+      },
+      "target": [
+        { "texts": ["通讯录"], "regionHint": "BOTTOM" },
+        { "descs": ["通讯录"], "regionHint": "BOTTOM" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["新的朋友", "群聊"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点底部的通讯录",
+      "hintShort": "点底部通讯录",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_search",
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["新的朋友", "群聊"]
+      },
+      "target": [
+        { "descs": ["搜索"], "regionHint": "TOP" },
+        { "texts": ["搜索"], "regionHint": "TOP" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "allTexts": ["取消"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点上方放大镜搜索家人",
+      "hintShort": "点上方搜索",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "pick_contact",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "allTexts": ["取消"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "forbiddenTexts": ["取消"],
+          "requiredTargets": [
+            { "classNames": ["android.widget.EditText"] }
+          ]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "输入家人名字，点头像进聊天",
+      "hintShort": "输名字进聊天",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "long_press_content",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "forbiddenTexts": ["取消"],
+        "requiredTargets": [
+          { "classNames": ["android.widget.EditText"] }
+        ]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "requiredTargets": [
+            { "texts": ["转发"], "descs": ["转发"] }
+          ]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "长按想转发的那条消息",
+      "hintShort": "长按那条消息",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "tap_forward_menu",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "requiredTargets": [
+          { "texts": ["转发"], "descs": ["转发"] }
+        ]
+      },
+      "target": [
+        { "texts": ["转发"] },
+        { "descs": ["转发"] }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["选择聊天", "最近"]
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点转发，想存起来可点收藏",
+      "hintShort": "点转发按钮",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "choose_forward_target",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["选择聊天", "发送给", "取消"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "allTexts": ["发送"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "核对名字后点要发给的人",
+      "hintShort": "点要发给的人",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "confirm_forward_send",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "allTexts": ["发送"]
+      },
+      "target": [
+        { "texts": ["发送"] },
+        { "descs": ["发送"] }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "forbiddenTexts": ["取消"],
+          "requiredTargets": [
+            { "classNames": ["android.widget.EditText"] }
+          ]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "确认没选错人再点发送",
+      "hintShort": "核对后点发送",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

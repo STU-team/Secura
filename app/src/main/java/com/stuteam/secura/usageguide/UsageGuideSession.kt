@@ -37,11 +37,15 @@ import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.usageguide.match.ColorOsTimeoutProfile
 import com.stuteam.secura.recognize.usageguide.match.ColorOsWirelessProfile
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
+import com.stuteam.secura.recognize.usageguide.model.OverlayTouchMode
+import com.stuteam.secura.recognize.usageguide.model.PageCondition
+import com.stuteam.secura.recognize.usageguide.model.SuccessCondition
 import com.stuteam.secura.recognize.usageguide.model.ActionType
 import com.stuteam.secura.recognize.usageguide.model.GuideLoadResult
 import com.stuteam.secura.recognize.usageguide.model.SliderGuideStatus
 import com.stuteam.secura.recognize.usageguide.model.UsageGuide
 import com.stuteam.secura.recognize.usageguide.model.UsageGuideLoader
+import com.stuteam.secura.recognize.usageguide.model.UsageGuideStep
 import com.stuteam.secura.recognize.usageguide.outcome.ObservedAction
 import com.stuteam.secura.recognize.usageguide.outcome.StepActionEvidence
 import com.stuteam.secura.recognize.usageguide.outcome.StepOutcome
@@ -69,10 +73,42 @@ object UsageGuideSteps {
         UsageStep("点绿色圆钮拨打", listOf("拨号", "呼叫"))
     )
 
+    data class ContactClickRoute(
+        val fromStepId: String,
+        val matchLabels: List<String>,
+        val toStepId: String
+    )
+
+    val contactClickRoutes: Map<String, List<ContactClickRoute>> = mapOf(
+        "wx_location" to listOf(
+            ContactClickRoute("choose_location_mode", listOf("共享实时位置"), "open_realtime_share"),
+            ContactClickRoute("choose_location_mode", listOf("发送位置"), "confirm_send_location")
+        ),
+        "wx_add_friend" to listOf(
+            ContactClickRoute("input_friend_number", listOf("扫一扫"), "scan_qr_code")
+        ),
+        "phone_call" to listOf(
+            ContactClickRoute("open_dialpad", listOf("通话", "最近", "通话记录"), "recent_callback")
+        )
+    )
+
+    val contactBranchEnds: Map<String, Set<String>> = mapOf(
+        "wx_location" to setOf("confirm_send_location", "open_realtime_share"),
+        "wx_add_friend" to setOf("scan_qr_code")
+    )
+
+    private val contactJsonIds = setOf(
+        "wx_video_call", "wx_voice_message", "wx_voice_call", "wx_location", "phone_call",
+        "wx_answer_call", "wx_add_friend", "wx_send_photo", "wx_forward_collect"
+    )
+
+    fun usesContactJson(guideId: String): Boolean = guideId in contactJsonIds
+
     fun usesSettingsGuide(guideId: String): Boolean = guideId == "sys_font_size" ||
         guideId == ColorOsTimeoutProfile.GUIDE_ID || ColorOsWirelessProfile.handles(guideId)
 
-    fun hasSteps(guideId: String): Boolean = usesSettingsGuide(guideId) || stepsFor(guideId).isNotEmpty()
+    fun hasSteps(guideId: String): Boolean =
+        usesContactJson(guideId) || usesSettingsGuide(guideId) || stepsFor(guideId).isNotEmpty()
 
     fun stepsFor(guideId: String): List<UsageStep> = when (guideId) {
         "wx_video_call" -> wxVideo
@@ -104,6 +140,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var canvasView: UsageGuideCanvasView? = null
     private val touchShields = mutableListOf<Pair<View, WindowManager.LayoutParams>>()
     private var settingsGuide: UsageGuide? = null
+    private var contactGuide: UsageGuide? = null
+    private var contactStepIndex = 0
+    private var lastContactAutoAt = 0L
+    private var practiceLevel = 1
+    private var stepShownAt = 0L
+    private var contactHiddenClickRect: Rect? = null
     private var wireless: WirelessPractice? = null
     private var fontScaleAtStart: Float? = null
     private var pendingFrame: PageSnapshot? = null
@@ -113,6 +155,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var barLp: WindowManager.LayoutParams? = null
     private var nextButton: TextView? = null
     private var prevButton: TextView? = null
+    private var riskOverlayView: View? = null
+    private var lastRenderedHint = ""
+    private var revealUntil = 0L
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -122,8 +167,11 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
     }
 
-    fun start(guideId: String) {
+    fun start(guideId: String, levelCode: Int = 1) {
         if (!UsageGuideSteps.hasSteps(guideId)) return
+        practiceLevel = GuidePracticeLevel.fromCode(levelCode).code
+        stepShownAt = android.os.SystemClock.uptimeMillis()
+        contactHiddenClickRect = null
         GuardController.exit()
         if (isActive) release()
         val isWireless = ColorOsWirelessProfile.handles(guideId)
@@ -141,11 +189,25 @@ class UsageGuideSession(private val service: AccessibilityService) {
             if (isWireless) guide else ColorOsTimeoutProfile.forStart(guide, screenTimeout())
         } else null
         wireless = if (isWireless) settingsGuide?.let(::WirelessPractice) else null
+        contactGuide = if (UsageGuideSteps.usesContactJson(guideId)) {
+            val path = "guides/contact/$guideId.json"
+            val loaded = runCatching {
+                service.assets.open(path).bufferedReader().use { UsageGuideLoader.load(path, it.readText()) }
+            }.getOrNull()
+            val guide = (loaded as? GuideLoadResult.Loaded)?.value
+            if (guide == null || guide.id != guideId) {
+                release()
+                Toast.makeText(service, "这项引导暂不可用", Toast.LENGTH_SHORT).show()
+                return
+            }
+            guide
+        } else null
         fontScaleAtStart = if (guideId == "sys_font_size") fontScale() else null
         pendingFrame = null
         confirmClickedAt = null
         steps = UsageGuideSteps.stepsFor(guideId)
         stepIndex = 0
+        contactStepIndex = 0
         missTicks = 0
         lastAdvanceAt = 0L
         isActive = true
@@ -183,6 +245,52 @@ class UsageGuideSession(private val service: AccessibilityService) {
             ) scheduleSoon()
             return
         }
+        contactGuide?.let { cg ->
+            val allowed = cg.steps.flatMap { it.page.packages }.toSet()
+            if (pkg !in allowed) return
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                val curStep = cg.steps.getOrNull(contactStepIndex)
+                val routes = UsageGuideSteps.contactClickRoutes[cg.id].orEmpty()
+                    .filter { it.fromStepId == curStep?.id }
+                if (routes.isNotEmpty()) {
+                    fun nrm(s: String) = s.replace(Regex("\\s+"), "")
+                    val labels = mutableListOf<String>()
+                    event.text?.forEach { if (!it.isNullOrBlank()) labels.add(nrm(it.toString())) }
+                    event.source?.text?.toString()?.let { if (it.isNotBlank()) labels.add(nrm(it)) }
+                    event.source?.contentDescription?.toString()?.let { if (it.isNotBlank()) labels.add(nrm(it)) }
+                    for (route in routes) {
+                        if (route.matchLabels.any { m -> labels.any { lbl -> lbl == nrm(m) } }) {
+                            val dest = cg.steps.indexOfFirst { it.id == route.toStepId }
+                            if (dest >= 0) {
+                                contactStepIndex = dest
+                                stepShownAt = android.os.SystemClock.uptimeMillis()
+                                lastAdvanceAt = android.os.SystemClock.uptimeMillis()
+                                nextButton?.text = if (dest >= cg.steps.lastIndex ||
+                                    cg.steps[dest].id in UsageGuideSteps.contactBranchEnds[cg.id].orEmpty()
+                                ) "完成" else "下一步"
+                                handler.removeCallbacks(tickRunnable)
+                                handler.postDelayed(tickRunnable, 350L)
+                                return
+                            }
+                        }
+                    }
+                }
+                val clicked = Rect()
+                event.source?.getBoundsInScreen(clicked)
+                val target = lastTarget ?: contactHiddenClickRect
+                if (!clicked.isEmpty && target != null &&
+                    target.contains(clicked.centerX(), clicked.centerY())
+                ) {
+                    advanceNext()
+                    return
+                }
+            }
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+            ) scheduleSoon()
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             val clicked = Rect()
             event.source?.let { node ->
@@ -214,6 +322,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
         pendingFrame = null
         confirmClickedAt = null
         settingsGuide = null
+        contactGuide = null
+        contactHiddenClickRect = null
+        practiceLevel = 1
         wireless = null
     }
 
@@ -225,6 +336,25 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private fun advanceNext() {
         if (settingsGuide != null) {
             refreshFrame()
+            return
+        }
+        if (contactGuide != null) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastAdvanceAt < 650L) return
+            lastAdvanceAt = now
+            val lastIndex = contactGuide?.steps?.lastIndex ?: 0
+            val curId = contactGuide?.steps?.getOrNull(contactStepIndex)?.id
+            val branchEnds = UsageGuideSteps.contactBranchEnds[contactGuide?.id].orEmpty()
+            if (contactStepIndex >= lastIndex || curId in branchEnds) {
+                finishGuide()
+                return
+            }
+            contactStepIndex++
+            stepShownAt = android.os.SystemClock.uptimeMillis()
+            missTicks = 0
+            nextButton?.text = if (contactStepIndex >= lastIndex) "完成" else "下一步"
+            handler.removeCallbacks(tickRunnable)
+            handler.postDelayed(tickRunnable, 350L)
             return
         }
         val now = android.os.SystemClock.uptimeMillis()
@@ -246,6 +376,27 @@ class UsageGuideSession(private val service: AccessibilityService) {
             if (service.rootInActiveWindow?.packageName?.toString() == settingsGuide?.targetPackage) {
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             }
+            return
+        }
+        if (contactGuide != null) {
+            val cg = contactGuide!!
+            val curId = cg.steps.getOrNull(contactStepIndex)?.id
+            val routeBack = UsageGuideSteps.contactClickRoutes[cg.id].orEmpty()
+                .firstOrNull { it.toStepId == curId }
+            val hubIndex = if (routeBack != null) cg.steps.indexOfFirst { it.id == routeBack.fromStepId } else -1
+            if (hubIndex >= 0) {
+                contactStepIndex = hubIndex
+            } else if (contactStepIndex > 0) {
+                contactStepIndex--
+            } else {
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                return
+            }
+            stepShownAt = android.os.SystemClock.uptimeMillis()
+            nextButton?.text = "下一步"
+            missTicks = 0
+            handler.removeCallbacks(tickRunnable)
+            handler.postDelayed(tickRunnable, 120L)
             return
         }
         if (stepIndex <= 0) return
@@ -276,6 +427,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             }
             pendingFrame = null
             confirmClickedAt = null
+            riskOverlayView?.visibility = View.GONE
             canvasView?.visibility = View.GONE
             barView?.visibility = View.GONE
             updateTouchShields(emptyList(), false)
@@ -287,6 +439,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val guide = settingsGuide
         if (guide != null) {
             refreshSettingsGuide(guide, root, pkg)
+            return
+        }
+        contactGuide?.let {
+            refreshContactGuide(it, root, pkg)
             return
         }
 
@@ -307,8 +463,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun renderStep(
-        target: Rect?, hint: String, shield: Boolean, extra: Rect? = null, preview: Rect? = null
+        target: Rect?, hint: String, shield: Boolean, extra: Rect? = null, preview: Rect? = null,
+        gesture: GestureSpec? = null
     ) {
+        lastRenderedHint = hint
         lastTarget = target
         touchHoles = listOfNotNull(target, extra)
         shieldActive = shield
@@ -317,6 +475,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val instruction = instructionView
         if (instruction != null && instruction.text.toString() != hint) instruction.text = hint
         canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview, instruction != null)
+        canvasView?.setGesture(gesture)
         updateTouchShields(touchHoles, shield)
     }
 
@@ -365,9 +524,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 val exit = makeBarButton("退出", false, minWidthDp = 54) { release() }
                 bar.addView(exit, barButtonLp())
             } else {
-                prevButton = makeBarButton("上一步", false) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
-                nextButton = makeBarButton("下一步", true) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
-                bar.addView(makeBarButton("退出", false) { release() }, barButtonLp())
+                prevButton = makeBarButton("上一步", false, minWidthDp = 60, textSizeSp = 16f) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
+                nextButton = makeBarButton("下一步", true, minWidthDp = 60, textSizeSp = 16f) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
+                bar.addView(makeBarButton("再说一遍", false, minWidthDp = 70, textSizeSp = 15f) { repeatCurrentHint() }, barButtonLp())
+                bar.addView(makeBarButton("退出", false, minWidthDp = 56, textSizeSp = 16f) { release() }, barButtonLp())
             }
             val lp = WindowManager.LayoutParams(
                 if (settingsGuide != null) service.resources.displayMetrics.widthPixels - dp(16)
@@ -388,10 +548,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
     }
 
-    private fun makeBarButton(label: String, primary: Boolean, minWidthDp: Int = 76, onClick: () -> Unit): TextView =
+    private fun makeBarButton(
+        label: String, primary: Boolean, minWidthDp: Int = 76, textSizeSp: Float = 17f, onClick: () -> Unit
+    ): TextView =
         TextView(service).apply {
             text = label
-            textSize = 17f
+            textSize = textSizeSp
             maxLines = 1
             gravity = Gravity.CENTER
             minWidth = dp(minWidthDp)
@@ -417,7 +579,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        lp.setMargins(dp(4), 0, dp(4), 0)
+        lp.setMargins(dp(2), 0, dp(2), 0)
         return lp
     }
 
@@ -486,6 +648,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
         barView = null
         instructionView = null
         barLp = null
+        riskOverlayView?.let { runCatching { windowManager.removeView(it) } }
+        riskOverlayView = null
+        revealUntil = 0L
+        lastRenderedHint = ""
         nextButton = null
         prevButton = null
         lastTarget = null
@@ -500,6 +666,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 isClickable = true
                 visibility = View.GONE
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setOnTouchListener { _, ev ->
+                    if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                        onShieldTouchSignal?.invoke(ev.rawX.toInt(), ev.rawY.toInt(), android.os.SystemClock.uptimeMillis())
+                    }
+                    true
+                }
             }
             val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -709,6 +881,231 @@ class UsageGuideSession(private val service: AccessibilityService) {
         )
     }
 
+    private fun refreshContactGuide(guide: UsageGuide, root: AccessibilityNodeInfo?, pkg: String) {
+        contactHiddenClickRect = null
+        if (root == null) {
+            setRiskOverlay(null)
+            renderStep(null, "正在识别当前页面", false)
+            return
+        }
+        val allowed = guide.steps.flatMap { it.page.packages }.toSet() + guide.targetPackage
+        if (pkg !in allowed) {
+            setRiskOverlay(null)
+            renderStep(null, "请回到刚才的应用", false)
+            return
+        }
+        val nodes = mutableListOf<PageNode>()
+        var passwordVisible = false
+        fun collect(node: AccessibilityNodeInfo?) {
+            if (node == null || nodes.size >= 600) return
+            if (node.packageName?.toString() == service.packageName) return
+            if (node.isPassword) {
+                passwordVisible = true
+                return
+            }
+            val text = node.text?.toString().orEmpty()
+            val desc = node.contentDescription?.toString().orEmpty()
+            if (node.isVisibleToUser && (text.isNotBlank() || desc.isNotBlank() || node.className != null)) {
+                val r = Rect()
+                node.getBoundsInScreen(r)
+                if (r.width() > 0 && r.height() > 0) {
+                    nodes.add(
+                        PageNode(
+                            text = text,
+                            desc = desc,
+                            clickable = node.isClickable,
+                            bounds = ScreenRect(r.left, r.top, r.right, r.bottom),
+                            resourceId = node.viewIdResourceName.orEmpty(),
+                            parentResourceId = "",
+                            className = node.className?.toString().orEmpty(),
+                            packageName = node.packageName?.toString() ?: pkg,
+                            enabled = node.isEnabled,
+                            checkable = node.isCheckable,
+                            checked = node.isChecked,
+                            selected = node.isSelected,
+                            scrollable = node.isScrollable,
+                            rangeMin = null,
+                            rangeMax = null,
+                            rangeCurrent = null
+                        )
+                    )
+                }
+            }
+            for (i in 0 until node.childCount) collect(node.getChild(i))
+        }
+        collect(root)
+        if (passwordVisible) {
+            release()
+            Toast.makeText(service, "密码请自己输入，跟练已退出", Toast.LENGTH_LONG).show()
+            return
+        }
+        val screenW = service.resources.displayMetrics.widthPixels
+        val screenH = service.resources.displayMetrics.heightPixels
+        val screen = ScreenRect(0, 0, screenW, screenH)
+        val snapshot = PageSnapshot(pkg, nodes)
+        val matcher = PageStepMatcher
+        var step = guide.steps[contactStepIndex.coerceIn(0, guide.steps.lastIndex)]
+        var result = matcher.resolve(guide.id, step, snapshot, screen)
+        val now = android.os.SystemClock.uptimeMillis()
+        val succ = step.success
+        if (step.action?.type == ActionType.INPUT_SELF &&
+            succ is SuccessCondition.PageMatch &&
+            now - lastContactAutoAt >= 800L &&
+            pageConditionMet(succ.page, pkg, nodes)
+        ) {
+            if (contactStepIndex >= guide.steps.lastIndex ||
+                step.id in UsageGuideSteps.contactBranchEnds[guide.id].orEmpty()
+            ) {
+                finishGuide()
+                return
+            }
+            contactStepIndex++
+            lastContactAutoAt = now
+            stepShownAt = now
+            step = guide.steps[contactStepIndex]
+            result = matcher.resolve(guide.id, step, snapshot, screen)
+        } else if (!result.pageMatched && now - lastContactAutoAt >= 800L) {
+            val matching = guide.steps.indices.filter {
+                it != contactStepIndex && matcher.resolve(guide.id, guide.steps[it], snapshot, screen).pageMatched
+            }
+            if (matching.size == 1) {
+                contactStepIndex = matching.first()
+                stepShownAt = now
+                lastContactAutoAt = now
+                step = guide.steps[contactStepIndex]
+                result = matcher.resolve(guide.id, step, snapshot, screen)
+            }
+        }
+        val isTerminal = contactStepIndex >= guide.steps.lastIndex ||
+            step.id in UsageGuideSteps.contactBranchEnds[guide.id].orEmpty()
+        nextButton?.text = if (isTerminal) "完成" else "下一步"
+        if (result.blocked) {
+            setRiskOverlay(result.blockReason ?: "请退出当前弹窗")
+            return
+        }
+        setRiskOverlay(null)
+        val overlayMode = GuideOverlayMode.decide(false, step.action?.overlayTouchMode?.name)
+        val targetRect = result.targetRect?.let { Rect(it.left, it.top, it.right, it.bottom) }
+        val shield = overlayMode == GuideOverlayMode.SHIELD_HOLE && targetRect != null
+        val elapsed = now - stepShownAt
+        val hideBox = now > revealUntil &&
+            ((practiceLevel == 2 && elapsed < 8000L) || (practiceLevel == 3 && elapsed < 25000L))
+        if (hideBox) {
+            contactHiddenClickRect = targetRect
+            renderStep(null, step.hintShort, false)
+        } else {
+            renderStep(targetRect, step.hintShort, shield, gesture = buildGesture(step, result, targetRect))
+        }
+    }
+
+    private fun buildGesture(
+        step: UsageGuideStep,
+        result: com.stuteam.secura.recognize.usageguide.model.StepResolution,
+        target: Rect?
+    ): GestureSpec? {
+        if (target == null) return null
+        val action = step.action ?: return null
+        val cx = target.exactCenterX()
+        val cy = target.exactCenterY()
+        return when (action.type) {
+            ActionType.TAP -> GestureSpec(DemoGestureType.TAP, GPoint(cx, cy), GPoint(cx, cy))
+            ActionType.LONG_PRESS -> GestureSpec(DemoGestureType.LONG_PRESS, GPoint(cx, cy), GPoint(cx, cy), action.holdMs ?: 800L)
+            ActionType.DRAG -> {
+                val start = result.actionPoint?.let { GPoint(it.x.toFloat(), it.y.toFloat()) } ?: GPoint(cx, target.bottom - target.height() * 0.2f)
+                val end = result.dragEndPoint?.let { GPoint(it.x.toFloat(), it.y.toFloat()) } ?: GPoint(cx, target.top + target.height() * 0.2f)
+                GestureSpec(DemoGestureType.DRAG, start, end)
+            }
+            ActionType.SWIPE -> {
+                val (s, e) = GestureGeometry.scrollEndpoints(GRect(target.left.toFloat(), target.top.toFloat(), target.right.toFloat(), target.bottom.toFloat()), service.resources.displayMetrics.heightPixels.toFloat())
+                GestureSpec(DemoGestureType.SCROLL, s, e)
+            }
+            else -> null
+        }
+    }
+
+    private fun pageConditionMet(cond: PageCondition, pkg: String, nodes: List<PageNode>): Boolean {
+        if (pkg !in cond.packages) return false
+        fun norm(s: String) = s.replace(Regex("\\s+"), "").lowercase()
+        val relevant = nodes.filter { it.packageName in cond.packages }
+        val labels = relevant.flatMap { listOf(norm(it.text), norm(it.desc)) }.filter { it.isNotEmpty() }
+        if (!cond.allTexts.all { want -> labels.any { it.contains(norm(want)) } }) return false
+        if (cond.anyTexts.isNotEmpty() && cond.anyTexts.none { want -> labels.any { it.contains(norm(want)) } }) return false
+        if (cond.forbiddenTexts.any { bad -> labels.any { it.contains(norm(bad)) } }) return false
+        if (!cond.requiredTargets.all { selector ->
+                relevant.any { node ->
+                    val idOk = selector.resourceIds.isNotEmpty() && node.resourceId in selector.resourceIds
+                    val textOk = selector.texts.isNotEmpty() && selector.texts.any { it1 -> norm(it1) == norm(node.text) }
+                    val descOk = selector.descs.isNotEmpty() && selector.descs.any { d -> norm(d) == norm(node.desc) }
+                    val clsOk = selector.classNames.isNotEmpty() && node.className in selector.classNames
+                    idOk || textOk || descOk || clsOk
+                }
+            }) return false
+        return true
+    }
+
+    private fun repeatCurrentHint() {
+        revealUntil = android.os.SystemClock.uptimeMillis() + 4000L
+        refreshFrame()
+        if (lastRenderedHint.isNotBlank()) barView?.announceForAccessibility(lastRenderedHint)
+    }
+
+    private fun setRiskOverlay(reason: String?) {
+        val existing = riskOverlayView
+        if (reason == null) {
+            existing?.visibility = View.GONE
+            canvasView?.visibility = View.VISIBLE
+            barView?.visibility = View.VISIBLE
+            return
+        }
+        canvasView?.visibility = View.GONE
+        barView?.visibility = View.GONE
+        updateTouchShields(emptyList(), false)
+        if (existing != null) {
+            existing.visibility = View.VISIBLE
+            return
+        }
+        val rootView = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#CC241C1C"))
+            setPadding(dp(24), 0, dp(24), 0)
+        }
+        val card = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(service, R.drawable.bg_permission_pending)
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        card.addView(UsageGuideUi.text(service, "先停一下，别点这里", 23f, R.color.text_primary, true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        })
+        card.addView(UsageGuideUi.text(service, reason.take(12), 17f, R.color.text_primary).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        val row = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val backBtn = makeBarButton("返回上一页", false, minWidthDp = 104) {
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        }
+        val exitBtn = makeBarButton("退出练习", true, minWidthDp = 104) { release() }
+        row.addView(backBtn, barButtonLp())
+        row.addView(exitBtn, barButtonLp())
+        card.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
+        rootView.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        windowManager.addView(rootView, lp)
+        riskOverlayView = rootView
+    }
+
     private fun findTarget(root: AccessibilityNodeInfo?, keywords: List<String>): Rect? {
         if (root == null || keywords.isEmpty()) return null
         val screenW = service.resources.displayMetrics.widthPixels
@@ -745,10 +1142,13 @@ class UsageGuideSession(private val service: AccessibilityService) {
 
     private fun dp(v: Int): Int = (v * density).toInt()
 
-    private companion object {
+    companion object {
         const val INITIAL_DELAY_MS = 900L
         const val SETTINGS_PACKAGE = "com.android.settings"
         const val TICK_MS = 1100L
+
+        @Volatile
+        var onShieldTouchSignal: ((x: Int, y: Int, eventTimeMs: Long) -> Unit)? = null
     }
 }
 
@@ -782,6 +1182,54 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
     private var barBottomScreen: Int = 0
     private var previewOnly: Rect? = null
     private var strongHighlight = false
+    private var gestureSpec: GestureSpec? = null
+    private var gestureStartAt = android.os.SystemClock.uptimeMillis()
+    private val gestureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#D9306B52")
+        style = Paint.Style.FILL
+    }
+    private val gestureStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FF1F5C44")
+        style = Paint.Style.STROKE
+        strokeWidth = 4f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val gestureRingBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#80FFFFFF")
+        style = Paint.Style.STROKE
+        strokeWidth = 6f * density
+    }
+    private val gestureTagBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F2FFFFFF")
+        style = Paint.Style.FILL
+    }
+    private val gestureTagTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#173D2E")
+        textSize = 14f * density
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    private val frameRunnable = object : Runnable {
+        override fun run() {
+            if (gestureSpec != null && isAttachedToWindow) {
+                invalidate()
+                postDelayed(this, 32L)
+            }
+        }
+    }
+
+    fun setGesture(spec: GestureSpec?) {
+        if (gestureSpec == spec) return
+        gestureSpec = spec
+        gestureStartAt = android.os.SystemClock.uptimeMillis()
+        removeCallbacks(frameRunnable)
+        if (spec != null) post(frameRunnable) else invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(frameRunnable)
+        super.onDetachedFromWindow()
+    }
 
     fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?, strong: Boolean) {
         if (targets == newTargets && hint == newHint && barTopScreen == barTopY &&
@@ -823,6 +1271,56 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         }
         val union = holes.firstOrNull()?.let { RectF(it).apply { holes.drop(1).forEach { rect -> union(rect) } } }
         drawBubble(canvas, w, h, union, preview)
+        gestureSpec?.let { drawGestureDemo(canvas, it, loc[0].toFloat(), loc[1].toFloat()) }
+    }
+
+    private fun drawGestureDemo(canvas: Canvas, spec: GestureSpec, locX: Float, locY: Float) {
+        val elapsed = android.os.SystemClock.uptimeMillis() - gestureStartAt
+        val f = GestureGeometry.frameAt(spec, elapsed)
+        val fx = f.x - locX
+        val fy = f.y - locY
+        when (spec.type) {
+            DemoGestureType.TAP -> {
+                val radius = (14f + f.rippleScale * 34f) * density
+                gestureStrokePaint.alpha = ((1f - f.rippleScale) * 220f).toInt().coerceIn(30, 255)
+                canvas.drawCircle(fx, fy, radius, gestureStrokePaint)
+                gestureStrokePaint.alpha = 255
+                canvas.drawCircle(fx, fy, 8f * density, gestureDotPaint)
+            }
+            DemoGestureType.LONG_PRESS -> {
+                val r = 28f * density
+                canvas.drawCircle(fx, fy, r, gestureRingBgPaint)
+                canvas.drawArc(RectF(fx - r, fy - r, fx + r, fy + r), -90f, 360f * f.ringProgress, false, gestureStrokePaint)
+                canvas.drawCircle(fx, fy, 7f * density, gestureDotPaint)
+                drawGestureTag(canvas, f.tag, fx, fy + r + 24f * density)
+            }
+            DemoGestureType.DRAG -> {
+                val sx = spec.start.x - locX
+                val sy = spec.start.y - locY
+                val ex = spec.end.x - locX
+                val ey = spec.end.y - locY
+                gestureStrokePaint.alpha = 130
+                canvas.drawLine(sx, sy, ex, ey, gestureStrokePaint)
+                gestureStrokePaint.alpha = 255
+                canvas.drawCircle(fx, fy, 13f * density, gestureDotPaint)
+            }
+            DemoGestureType.SCROLL -> {
+                val sx = spec.start.x - locX
+                val sy = spec.start.y - locY
+                gestureStrokePaint.alpha = 110
+                canvas.drawLine(sx, sy, f.x - locX, f.y - locY, gestureStrokePaint)
+                gestureStrokePaint.alpha = 255
+                canvas.drawCircle(fx, fy, 11f * density, gestureDotPaint)
+            }
+        }
+    }
+
+    private fun drawGestureTag(canvas: Canvas, text: String, cx: Float, cy: Float) {
+        if (text.isBlank()) return
+        val halfW = (text.length * 15f) * density / 2f + 8f * density
+        val box = RectF(cx - halfW, cy - 15f * density, cx + halfW, cy + 15f * density)
+        canvas.drawRoundRect(box, 14f * density, 14f * density, gestureTagBgPaint)
+        canvas.drawText(text, cx, cy + 5f * density, gestureTagTextPaint)
     }
 
     private fun drawBubble(canvas: Canvas, w: Float, h: Float, hole: RectF?, preview: RectF?) {

@@ -15,17 +15,23 @@ import com.stuteam.secura.permission.PermissionChecker
 import com.stuteam.secura.permission.PermissionType
 import com.stuteam.secura.access.SecuraAccessibilityService
 import com.stuteam.secura.recognize.usageguide.match.ColorOsTimeoutProfile
+import com.stuteam.secura.recognize.usageguide.match.ColorOsWirelessProfile
 import com.stuteam.secura.usageguide.GuideForm
+import com.stuteam.secura.usageguide.GuidePracticeLevel
+import com.stuteam.secura.usageguide.GuidePracticeLevelStore
 import com.stuteam.secura.usageguide.UsageGuideCatalog
 import com.stuteam.secura.usageguide.UsageGuideItem
 import com.stuteam.secura.usageguide.UsageGuideUi
 import com.stuteam.secura.usageguide.UsageGuideSteps
+import org.json.JSONObject
 
 /** 精简引导详情：一行动作短句 + 必要提示 + 直接打开目标应用 */
 class GuideDetailActivity : AppCompatActivity() {
 
     private lateinit var item: UsageGuideItem
     private var mnemonicExpanded = false
+    private var selectedLevel: GuidePracticeLevel = GuidePracticeLevel.L1
+    private var partnerConfirmed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +44,7 @@ class GuideDetailActivity : AppCompatActivity() {
             return
         }
         item = found
+        selectedLevel = GuidePracticeLevelStore.load(this, item.id)
         UsageGuideCatalog.markOpened(this, item.id)
         findViewById<android.view.View>(R.id.guideDetailBack).setOnClickListener { finish() }
     }
@@ -80,8 +87,38 @@ class GuideDetailActivity : AppCompatActivity() {
         }
         content.addView(
             UsageGuideUi.text(this, targetLine, 16f, R.color.text_secondary),
-            marginLp(top = 2, bottom = 16)
+            marginLp(top = 2, bottom = 6)
         )
+        val count = stepCount()
+        if (count > 0) {
+            content.addView(
+                UsageGuideUi.text(this, "预计共 ${count} 步", 16f, R.color.text_secondary),
+                marginLp(bottom = 10)
+            )
+        }
+        if (item.form == GuideForm.FULL && item.id != "sys_font_size" &&
+            item.id != ColorOsTimeoutProfile.GUIDE_ID && !ColorOsWirelessProfile.handles(item.id)
+        ) {
+            addLevelPicker(content)
+        }
+        prepPermissionText()?.let { permText ->
+            content.addView(
+                prepActionLine(permText, false) { openTargetAppPermissions() },
+                marginLp(top = 2, bottom = 8)
+            )
+        }
+        if (item.id == "wx_answer_call") {
+            content.addView(
+                prepActionLine(
+                    if (partnerConfirmed) "搭档准备：家人已准备好" else "搭档准备：点这确认家人在旁边",
+                    partnerConfirmed
+                ) {
+                    partnerConfirmed = !partnerConfirmed
+                    renderContent()
+                },
+                marginLp(top = 2, bottom = 8)
+            )
+        }
 
         // 开发目录中只有简介的课仍可查看，不能靠点一次「完成」冒充跟练成功。
         if (item.form != GuideForm.KNOWLEDGE && !UsageGuideSteps.hasSteps(item.id)) {
@@ -148,7 +185,17 @@ class GuideDetailActivity : AppCompatActivity() {
                 marginLp(top = 4, bottom = 12)
             )
         } else {
-            content.addView(makeActionButton("知道了", primary = true) { finish() }, marginLp(top = 4, bottom = 12))
+            if (item.launchKind == "package") {
+                content.addView(
+                    UsageGuideUi.text(this, "请先安装${shortTargetName()}，或换已安装的手机", 16f, R.color.status_pending, true).apply { maxLines = 1 },
+                    marginLp(top = 2, bottom = 10)
+                )
+                content.addView(makeActionButton("去安装${shortTargetName()}", primary = true) {
+                    openMarketForTarget()
+                }, marginLp(top = 2, bottom = 12))
+            } else {
+                content.addView(makeActionButton("知道了", primary = true) { finish() }, marginLp(top = 4, bottom = 12))
+            }
         }
     }
 
@@ -157,6 +204,10 @@ class GuideDetailActivity : AppCompatActivity() {
             SecuraAccessibilityService.instance != null
 
     private fun startGuidedPractice() {
+        if (item.id == "wx_answer_call" && !partnerConfirmed) {
+            Toast.makeText(this, "先确认家人在旁边准备打微信电话", Toast.LENGTH_SHORT).show()
+            return
+        }
         val service = SecuraAccessibilityService.instance
         if (service == null || !canRunGuide()) {
             openPermissionSettings()
@@ -171,7 +222,8 @@ class GuideDetailActivity : AppCompatActivity() {
                 return
             }
         }
-        service.startUsageGuide(item.id)
+        service.startUsageGuide(item.id, selectedLevel.code)
+        GuidePracticeLevelStore.save(this, item.id, selectedLevel)
         finish()
     }
 
@@ -228,6 +280,86 @@ class GuideDetailActivity : AppCompatActivity() {
                     )
                 }
             }
+    }
+
+    private fun stepCount(): Int {
+        val path = "guides/${item.category.key}/${item.id}.json"
+        return runCatching {
+            val arr = JSONObject(assets.open(path).bufferedReader().use { it.readText() }).getJSONArray("steps")
+            arr.length()
+        }.getOrDefault(0)
+    }
+
+    private fun addLevelPicker(content: LinearLayout) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        GuidePracticeLevel.entries.forEach { level ->
+            val selected = level == selectedLevel
+            val tv = TextView(this).apply {
+                text = level.label
+                textSize = 19f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                minimumHeight = UsageGuideUi.dp(this@GuideDetailActivity, 50)
+                setTextColor(ContextCompat.getColor(this@GuideDetailActivity,
+                    if (selected) R.color.text_on_brand else R.color.brand_deep))
+                background = ContextCompat.getDrawable(this@GuideDetailActivity,
+                    if (selected) R.drawable.bg_guide_action else R.drawable.btn_secondary)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selectedLevel = level
+                    GuidePracticeLevelStore.save(this@GuideDetailActivity, item.id, level)
+                    renderContent()
+                }
+            }
+            val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (level != GuidePracticeLevel.L1) leftMargin = UsageGuideUi.dp(this@GuideDetailActivity, 8)
+            }
+            row.addView(tv, lp)
+        }
+        content.addView(row, marginLp(top = 4, bottom = 6))
+        content.addView(
+            UsageGuideUi.text(this, selectedLevel.hintLine, 15f, R.color.text_secondary).apply { maxLines = 1 },
+            marginLp(bottom = 10)
+        )
+    }
+
+    private fun prepPermissionText(): String? = when (item.id) {
+        "wx_video_call" -> "权限：点这检查微信相机/麦克风"
+        "wx_voice_call" -> "权限：点这检查微信麦克风"
+        "wx_voice_message" -> "权限：点这检查微信麦克风"
+        "wx_location" -> "权限：点这检查微信定位权限"
+        else -> null
+    }
+
+    private fun prepActionLine(text: String, done: Boolean, onClick: () -> Unit): TextView =
+        UsageGuideUi.text(
+            this, text, 17f,
+            if (done) R.color.guide_ink else R.color.status_pending, true
+        ).apply {
+            maxLines = 1
+            setPadding(0, UsageGuideUi.dp(this@GuideDetailActivity, 6), 0, UsageGuideUi.dp(this@GuideDetailActivity, 6))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+
+    private fun openTargetAppPermissions() {
+        if (item.launchTarget.isBlank()) return
+        runCatching {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${item.launchTarget}")))
+        }.onFailure {
+            Toast.makeText(this, "请在系统设置里找到${shortTargetName()}授权", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openMarketForTarget() {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${item.launchTarget}"))
+        runCatching { startActivity(market) }.onFailure {
+            Toast.makeText(this, "请打开应用商店搜索${shortTargetName()}安装", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun cardContainer(accent: Boolean): LinearLayout = LinearLayout(this).apply {
