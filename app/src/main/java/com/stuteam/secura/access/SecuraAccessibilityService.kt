@@ -181,8 +181,8 @@ class SecuraAccessibilityService : AccessibilityService() {
         recognizer = requester ?: SnapshotRecognitionRequester
     }
 
-    fun startUsageGuide(guideId: String) {
-        usageGuideSession?.start(guideId)
+    fun startUsageGuide(guideId: String, levelCode: Int = 1) {
+        usageGuideSession?.start(guideId, levelCode)
     }
 
     /** 识别层接入前的风险态自检入口 */

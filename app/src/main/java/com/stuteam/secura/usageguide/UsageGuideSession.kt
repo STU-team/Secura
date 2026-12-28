@@ -142,6 +142,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var contactGuide: UsageGuide? = null
     private var contactStepIndex = 0
     private var lastContactAutoAt = 0L
+    private var practiceLevel = 1
+    private var stepShownAt = 0L
+    private var contactHiddenClickRect: Rect? = null
     private var wireless: WirelessPractice? = null
     private var fontScaleAtStart: Float? = null
     private var pendingFrame: PageSnapshot? = null
@@ -160,8 +163,11 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
     }
 
-    fun start(guideId: String) {
+    fun start(guideId: String, levelCode: Int = 1) {
         if (!UsageGuideSteps.hasSteps(guideId)) return
+        practiceLevel = GuidePracticeLevel.fromCode(levelCode).code
+        stepShownAt = android.os.SystemClock.uptimeMillis()
+        contactHiddenClickRect = null
         GuardController.exit()
         if (isActive) release()
         val isWireless = ColorOsWirelessProfile.handles(guideId)
@@ -253,6 +259,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
                             val dest = cg.steps.indexOfFirst { it.id == route.toStepId }
                             if (dest >= 0) {
                                 contactStepIndex = dest
+                                stepShownAt = android.os.SystemClock.uptimeMillis()
                                 lastAdvanceAt = android.os.SystemClock.uptimeMillis()
                                 nextButton?.text = if (dest >= cg.steps.lastIndex ||
                                     cg.steps[dest].id in UsageGuideSteps.contactBranchEnds[cg.id].orEmpty()
@@ -266,7 +273,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 }
                 val clicked = Rect()
                 event.source?.getBoundsInScreen(clicked)
-                val target = lastTarget
+                val target = lastTarget ?: contactHiddenClickRect
                 if (!clicked.isEmpty && target != null &&
                     target.contains(clicked.centerX(), clicked.centerY())
                 ) {
@@ -312,6 +319,8 @@ class UsageGuideSession(private val service: AccessibilityService) {
         confirmClickedAt = null
         settingsGuide = null
         contactGuide = null
+        contactHiddenClickRect = null
+        practiceLevel = 1
         wireless = null
     }
 
@@ -337,6 +346,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 return
             }
             contactStepIndex++
+            stepShownAt = android.os.SystemClock.uptimeMillis()
             missTicks = 0
             nextButton?.text = if (contactStepIndex >= lastIndex) "完成" else "下一步"
             handler.removeCallbacks(tickRunnable)
@@ -378,6 +388,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
                 return
             }
+            stepShownAt = android.os.SystemClock.uptimeMillis()
             nextButton?.text = "下一步"
             missTicks = 0
             handler.removeCallbacks(tickRunnable)
@@ -850,6 +861,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun refreshContactGuide(guide: UsageGuide, root: AccessibilityNodeInfo?, pkg: String) {
+        contactHiddenClickRect = null
         if (root == null) {
             renderStep(null, "正在识别当前页面", false)
             return
@@ -926,6 +938,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             }
             contactStepIndex++
             lastContactAutoAt = now
+            stepShownAt = now
             step = guide.steps[contactStepIndex]
             result = matcher.resolve(guide.id, step, snapshot, screen)
         } else if (!result.pageMatched && now - lastContactAutoAt >= 800L) {
@@ -934,6 +947,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             }
             if (matching.size == 1) {
                 contactStepIndex = matching.first()
+                stepShownAt = now
                 lastContactAutoAt = now
                 step = guide.steps[contactStepIndex]
                 result = matcher.resolve(guide.id, step, snapshot, screen)
@@ -949,7 +963,14 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val targetRect = result.targetRect?.let { Rect(it.left, it.top, it.right, it.bottom) }
         val shield = step.action?.overlayTouchMode == OverlayTouchMode.SHIELD_OUTSIDE_HOLE &&
             targetRect != null
-        renderStep(targetRect, step.hintShort, shield)
+        val elapsed = now - stepShownAt
+        val hideBox = (practiceLevel == 2 && elapsed < 8000L) || (practiceLevel == 3 && elapsed < 25000L)
+        if (hideBox) {
+            contactHiddenClickRect = targetRect
+            renderStep(null, step.hintShort, false)
+        } else {
+            renderStep(targetRect, step.hintShort, shield)
+        }
     }
 
     private fun pageConditionMet(cond: PageCondition, pkg: String, nodes: List<PageNode>): Boolean {
