@@ -1,0 +1,124 @@
+{
+  "id": "utility_bill",
+  "title": "缴水电费和充值",
+  "category": "health",
+  "wave": "P2",
+  "mode": "HALF",
+  "appProfile": "wechat",
+  "targetPackage": "com.tencent.mm",
+  "steps": [
+    {
+      "id": "open_services",
+      "canStartHere": true,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["服务", "我"]
+      },
+      "target": [
+        { "texts": ["服务"], "descs": ["服务"], "regionHint": "CENTER" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["生活缴费", "城市服务", "医疗健康"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "在“我”页面点服务",
+      "hintShort": "点服务",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_life_payment",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["生活缴费", "城市服务"]
+      },
+      "target": [
+        { "texts": ["生活缴费"], "descs": ["生活缴费"], "regionHint": "TOP" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["电费", "水费", "燃气费", "缴费"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点生活缴费",
+      "hintShort": "点生活缴费",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "choose_bill_type",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["电费", "水费", "燃气费", "缴费"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["户号", "缴费户号", "请输入"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "选电费或水费",
+      "hintShort": "选缴费类型",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "enter_account",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["户号", "缴费户号", "请输入"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["应缴金额", "缴费金额", "确认缴费", "户名"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "输入户号，核对户名",
+      "hintShort": "输入缴费户号",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "stop_before_confirm",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["应缴金额", "缴费金额", "确认缴费", "户名"]
+      },
+      "success": {
+        "type": "STOP_BEFORE_CONFIRM"
+      },
+      "timeoutMs": 30000,
+      "hintFull": "先别确认，核对户号和金额",
+      "hintShort": "核对户号金额",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}
