@@ -63,7 +63,7 @@ data class ActionSpec(
 )
 
 sealed interface SuccessCondition {
-    data class PageMatch(val page: PageCondition) : SuccessCondition
+    data class PageMatch(val page: PageCondition, val screenTimeoutMs: Long? = null) : SuccessCondition
     data class TextAppeared(val texts: List<String>) : SuccessCondition
     data class NodeState(
         val target: TargetSelector,

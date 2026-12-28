@@ -7,6 +7,7 @@ import com.stuteam.secura.recognize.PageWindowSource
 import com.stuteam.secura.recognize.PageWindowType
 import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.UserBrightness
+import com.stuteam.secura.recognize.usageguide.match.ColorOsTimeoutProfile
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
 import com.stuteam.secura.recognize.usageguide.model.ActionType
 import com.stuteam.secura.recognize.usageguide.model.GuideLoadResult
@@ -303,6 +304,17 @@ class UsageGuidePracticeTest {
         assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(step, preview, display, viewport))
         assertEquals(StepOutcome.COMPLETED,
             StepOutcomeEvaluator.evaluate(step, preview, display, viewport, applyClick))
+        val returned = snapshot(node("显示与亮度"), node("自动息屏")).copy(systemFontScale = 1.15f)
+        fun withoutClick(after: PageSnapshot, original: Float? = 1f) =
+            StepOutcomeEvaluator.evaluate(step, preview, after, viewport, fontScaleAtStart = original)
+        assertEquals(StepOutcome.COMPLETED, withoutClick(returned))
+        assertEquals(StepOutcome.WAITING, withoutClick(returned, null))
+        assertEquals(StepOutcome.WAITING, withoutClick(returned.copy(systemFontScale = 1f)))
+        assertEquals(StepOutcome.WAITING, withoutClick(display))
+        assertEquals(StepOutcome.WAITING, withoutClick(preview.copy(systemFontScale = 1.15f)))
+        assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(
+            step, preview, returned, viewport, applyClick.copy(targetMatched = false), 1f
+        ))
         val alreadyApplied = preview.copy(systemFontScale = 1.15f, nodes = preview.nodes.map {
             if (it.resourceId == "$pkg:id/apply_change") it.copy(text = "已应用") else it
         })
@@ -337,7 +349,9 @@ class UsageGuidePracticeTest {
         val display = snapshot(node("显示与亮度"), node("自动息屏"), node("5 分钟"))
         val choice = ScreenRect(48, 1154, 138, 1197)
         val options = snapshot(node("自动息屏"), node("15 秒"), node("30 秒"), node("2 分钟", choice))
+            .copy(screenTimeoutMs = 300_000L)
         val saved = snapshot(node("显示与亮度"), node("自动息屏"), node("2 分钟"))
+            .copy(screenTimeoutMs = 120_000L)
         assertEquals("open_display", PageStepMatcher.resolveEntry(timeout, settings, screen)?.stepId)
         assertEquals("open_timeout", PageStepMatcher.resolveEntry(timeout, display, screen)?.stepId)
         assertEquals(choice, PageStepMatcher.resolveEntry(timeout, options, screen)?.targetRect)
@@ -346,7 +360,45 @@ class UsageGuidePracticeTest {
         val select = timeout.steps.last()
         assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(select, options, options, screen))
         assertEquals(StepOutcome.WAITING, StepOutcomeEvaluator.evaluate(select, options, display, screen))
-        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(select, options, saved, screen))
+        val click = StepActionEvidence(ObservedAction.CLICK, pkg, true)
+        fun result(before: PageSnapshot, after: PageSnapshot, event: StepActionEvidence? = click) =
+            StepOutcomeEvaluator.evaluate(select, before, after, screen, event)
+        assertEquals(StepOutcome.COMPLETED, result(options, saved))
+        assertEquals(StepOutcome.WAITING, result(options, saved, null))
+        val targetRadio = PageNode("", "", false, ScreenRect(632, 1152, 680, 1200),
+            className = "android.widget.RadioButton", checkable = true)
+        val originalRadio = targetRadio.copy(bounds = ScreenRect(632, 1256, 680, 1304), checked = true)
+        val picker = options.copy(nodes = options.nodes + targetRadio + originalRadio)
+        assertEquals(StepOutcome.COMPLETED, result(picker, saved, null))
+        assertEquals(StepOutcome.WAITING, result(picker, display, null))
+        assertEquals(StepOutcome.WAITING, result(picker, saved, click.copy(targetMatched = false)))
+        assertEquals(StepOutcome.WAITING, result(picker.copy(nodes = picker.nodes + originalRadio), saved, null))
+        assertEquals(StepOutcome.WAITING, result(picker.copy(nodes = options.nodes + targetRadio), saved, null))
+        assertEquals(StepOutcome.WAITING, result(options, saved, click.copy(targetMatched = false)))
+        assertEquals(StepOutcome.WAITING, result(options, saved, click.copy(packageName = "other")))
+        assertEquals(StepOutcome.WAITING, result(options, saved.copy(screenTimeoutMs = null)))
+        assertEquals(StepOutcome.WAITING, result(options, saved.copy(screenTimeoutMs = 300_000L)))
+        assertEquals(StepOutcome.WAITING, result(options.copy(screenTimeoutMs = 120_000L), saved))
+        assertEquals(StepOutcome.WAITING, result(options, display.copy(screenTimeoutMs = 120_000L)))
+        val wrong = snapshot(node("显示与亮度"), node("自动息屏"), node("12 分钟"))
+        assertEquals(StepOutcome.WAITING, result(options, wrong.copy(screenTimeoutMs = 120_000L)))
+    }
+
+    @Test
+    fun twoMinuteStartTargetsFiveMinutesWithoutMutatingTheCourse() {
+        val path = "setting/sys_lock_timeout.json"
+        val original = (UsageGuideLoader.load(path, checkNotNull(javaClass.getResource("/$path")).readText())
+            as GuideLoadResult.Loaded).value
+        val guide = ColorOsTimeoutProfile.forStart(original, 120_000L)
+        val screen = ScreenRect(0, 0, 720, 1600)
+        val five = ScreenRect(48, 1258, 138, 1301)
+        val options = snapshot(node("自动息屏"), node("15 秒"), node("30 秒"), node("2 分钟"), node("5 分钟", five))
+            .copy(screenTimeoutMs = 120_000L)
+        val saved = snapshot(node("显示与亮度"), node("自动息屏"), node("5 分钟")).copy(screenTimeoutMs = 300_000L)
+        assertEquals(five, PageStepMatcher.resolveEntry(guide, options, screen)?.targetRect)
+        val event = StepActionEvidence(ObservedAction.CLICK, pkg, true)
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(guide.steps.last(), options, saved, screen, event))
+        assertEquals("2 分钟", original.steps.last().targets.single().texts.single())
     }
 
     @Test
@@ -355,7 +407,7 @@ class UsageGuidePracticeTest {
         val control = PageNode("", "关闭", true, button, packageName = bluetoothPackage,
             resourceId = "$bluetoothPackage:id/switchWidget", className = "android.widget.Switch")
         fun read(node: PageNode, activePackage: String = bluetoothPackage) =
-            com.stuteam.secura.recognize.usageguide.match.ColorOsBluetoothProfile.withSwitchState(activePackage, node)
+            com.stuteam.secura.recognize.usageguide.match.ColorOsWirelessProfile.withSwitchState(activePackage, node)
         assertTrue(read(control).checkable)
         assertFalse(read(control).checked)
         assertTrue(read(control.copy(desc = "开启")).checked)

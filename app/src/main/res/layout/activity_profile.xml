@@ -16,15 +16,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="22dp"
-            android:paddingTop="30dp"
-            android:paddingEnd="22dp"
-            android:paddingBottom="96dp">
+            android:paddingStart="16dp"
+            android:paddingTop="18dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="20dp">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
                 android:text="@string/profile_title"
                 android:textColor="@color/text_primary"
                 android:textSize="30sp"
@@ -35,14 +34,14 @@
                 android:id="@+id/rowAccount"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
+                android:layout_marginTop="16dp"
                 android:background="@drawable/bg_card_milk"
-                android:elevation="8dp"
+                android:elevation="2dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="22dp"
+                android:paddingStart="16dp"
                 android:paddingTop="22dp"
-                android:paddingEnd="22dp"
+                android:paddingEnd="16dp"
                 android:paddingBottom="22dp">
 
                 <LinearLayout
@@ -74,28 +73,54 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="›"
-                    android:textColor="@color/text_muted"
+                    android:importantForAccessibility="no"
+                    android:text="@string/guide_chevron"
+                    android:textColor="@color/text_secondary"
                     android:textSize="24sp" />
             </LinearLayout>
 
-            <!-- 一张卡装全部条目 -->
+            <LinearLayout
+                android:id="@+id/recentSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/guide_recent_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/recentContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- 账号与应用设置 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:background="@drawable/bg_card_milk"
-                android:elevation="8dp"
+                android:elevation="2dp"
                 android:orientation="vertical"
-                android:paddingStart="22dp"
+                android:paddingStart="16dp"
                 android:paddingTop="6dp"
-                android:paddingEnd="22dp"
+                android:paddingEnd="16dp"
                 android:paddingBottom="6dp">
 
                 <LinearLayout
                     android:id="@+id/rowFamily"
                     android:layout_width="match_parent"
-                    android:layout_height="62dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="64dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -109,17 +134,19 @@
 
                     <TextView
                         android:id="@+id/familyHint"
+                        android:maxWidth="128dp"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
-                        android:textColor="@color/text_muted"
+                        android:textColor="@color/text_secondary"
                         android:textSize="15sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="›"
-                        android:textColor="@color/text_muted"
+                        android:importantForAccessibility="no"
+                        android:text="@string/guide_chevron"
+                        android:textColor="@color/text_secondary"
                         android:textSize="24sp" />
                 </LinearLayout>
 
@@ -131,7 +158,8 @@
                 <LinearLayout
                     android:id="@+id/rowPrivacy"
                     android:layout_width="match_parent"
-                    android:layout_height="62dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="64dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -146,8 +174,9 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="›"
-                        android:textColor="@color/text_muted"
+                        android:importantForAccessibility="no"
+                        android:text="@string/guide_chevron"
+                        android:textColor="@color/text_secondary"
                         android:textSize="24sp" />
                 </LinearLayout>
 
@@ -159,7 +188,8 @@
                 <LinearLayout
                     android:id="@+id/rowAppSetting"
                     android:layout_width="match_parent"
-                    android:layout_height="62dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="64dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -174,8 +204,9 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="›"
-                        android:textColor="@color/text_muted"
+                        android:importantForAccessibility="no"
+                        android:text="@string/guide_chevron"
+                        android:textColor="@color/text_secondary"
                         android:textSize="24sp" />
                 </LinearLayout>
 
@@ -186,7 +217,8 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="62dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="64dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -210,6 +242,7 @@
 
             <TextView
                 android:id="@+id/logoutText"
+                android:minHeight="48dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
@@ -227,7 +260,7 @@
                 android:layout_marginTop="18dp"
                 android:text="@string/privacy_note"
                 android:textColor="@color/text_secondary"
-                android:textSize="14sp" />
+                android:textSize="16sp" />
 
             <View
                 android:layout_width="match_parent"
@@ -237,6 +270,7 @@
             <!-- 开发自检：只在调试包露出，点一下才展开 -->
             <TextView
                 android:id="@+id/debugLink"
+                android:minHeight="48dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="22dp"
@@ -244,8 +278,8 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="6dp"
                 android:text="@string/section_debug"
-                android:textColor="@color/text_muted"
-                android:textSize="13sp"
+                android:textColor="@color/text_secondary"
+                android:textSize="16sp"
                 android:visibility="gone" />
 
             <LinearLayout
@@ -259,7 +293,8 @@
                 <Button
                     android:id="@+id/debugHit"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="54dp"
                     android:background="@drawable/btn_secondary"
                     android:stateListAnimator="@null"
                     android:text="@string/wake_debug_hit"
@@ -270,7 +305,8 @@
                 <Button
                     android:id="@+id/riskPreview"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="54dp"
                     android:layout_marginTop="8dp"
                     android:background="@drawable/btn_secondary"
                     android:stateListAnimator="@null"
@@ -281,7 +317,8 @@
                 <Button
                     android:id="@+id/fallbackPreview"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="54dp"
                     android:layout_marginTop="8dp"
                     android:background="@drawable/btn_secondary"
                     android:stateListAnimator="@null"
@@ -297,4 +334,3 @@
     <include layout="@layout/view_bottom_nav" />
 
 </LinearLayout>
-

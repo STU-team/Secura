@@ -100,6 +100,9 @@ class KeywordWakeEngine(private val context: Context) {
     }.getOrNull()
 
     private fun loop(onHit: () -> Unit) {
+        if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
         val minBuffer = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,

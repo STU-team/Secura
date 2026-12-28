@@ -3,7 +3,7 @@ package com.stuteam.secura.usageguide
 import android.content.Context
 import org.json.JSONObject
 
-/** 六类功能引导分类，徽标用文字首字而非颜色区分，照顾色弱长辈 */
+/** 各类入口同时显示图标与文字，不依赖颜色辨识 */
 enum class GuideCategory(
     val key: String,
     val label: String,

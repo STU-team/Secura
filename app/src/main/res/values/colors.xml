@@ -11,14 +11,14 @@
 
     <!-- 文字 -->
     <color name="text_primary">#2B322E</color>
-    <color name="text_secondary">#6A726C</color>
+    <color name="text_secondary">#46554D</color>
     <color name="text_muted">#9AA29C</color>
     <color name="text_on_brand">#F8F9F5</color>
     <color name="text_on_brand_dim">#C9D2CB</color>
 
     <!-- 状态 -->
     <color name="status_ok">#5E7B6C</color>
-    <color name="status_pending">#A2736A</color>
+    <color name="status_pending">#864C34</color>
     <color name="ok_soft">#E3EDE5</color>
     <color name="pending_soft">#F1E5E0</color>
 
@@ -44,7 +44,9 @@
     <!-- 旧引用保留，界面已统一改用 brand -->
     <color name="floating_idle">#6F857A</color>
     <color name="floating_guard">#5E7B6C</color>
+    <color name="guide_ink">#164D39</color>
+    <color name="guide_wash">#A6F2F6F0</color>
+    <color name="guide_tile_edge">#D5E1D7</color>
+    <color name="guide_pressed">#D7EBDD</color>
+    <color name="guide_hint">#4B6155</color>
 </resources>
-
-
-

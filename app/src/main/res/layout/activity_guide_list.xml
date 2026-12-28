@@ -21,7 +21,6 @@
             android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:gravity="center_vertical"
-            android:maxLines="1"
             android:paddingStart="8dp"
             android:paddingEnd="12dp"
             android:text="@string/guide_back_label"
@@ -33,7 +32,6 @@
             android:id="@+id/guideListTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
             android:textColor="@color/text_primary"
             android:textSize="26sp"
             android:textStyle="bold" />

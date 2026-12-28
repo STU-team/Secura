@@ -6,7 +6,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import com.stuteam.secura.access.SecuraAccessibilityService
 
-/** 三项前置能力，缺任何一项引导都无法工作 */
+/** 无障碍服务用于跟练，悬浮窗及通知根据具体功能单独检查 */
 enum class PermissionType {
     OVERLAY,
     ACCESSIBILITY,

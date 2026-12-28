@@ -1,6 +1,8 @@
 package com.stuteam.secura.recognize.usageguide.match
 
 import com.stuteam.secura.recognize.PageNode
+import com.stuteam.secura.recognize.PageSnapshot
+import com.stuteam.secura.recognize.usageguide.model.PageCondition
 import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.usageguide.model.TargetSelector
 import com.stuteam.secura.recognize.usageguide.model.UsageGuideStep
@@ -15,6 +17,16 @@ internal object ColorOsFontProfile {
     fun matches(step: UsageGuideStep, slider: PageNode): Boolean =
         step.id == "increase_font_size" && slider.parentResourceId == fontSliderId &&
             slider.className == "com.color.support.widget.seekbar.ColorSectionSeekBar"
+
+    private val displayPage = PageCondition(
+        packages = listOf(packageName),
+        allTexts = listOf("显示与亮度"),
+        anyMarkers = listOf("自动息屏", "自动调节亮度", "屏幕色温调节"),
+        forbiddenTexts = listOf("预览")
+    )
+
+    fun returnedToDisplay(page: PageSnapshot, screen: ScreenRect): Boolean =
+        PageStepMatcher.matchingNodes(displayPage, page, screen) != null
 
     fun pendingApply(nodes: List<PageNode>, screen: ScreenRect): TargetLocator.Target? {
         if (fontLabel(nodes).isNullOrBlank()) return null

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 底：虚焦人影照片，白边与柔光已烘进图里，单层绘制，避免出现色阶接缝 -->
+<!-- 底：虚焦人影照片，白边与柔光已烘进图里，增加轻雾提高文字对比度 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
     <item>
@@ -8,4 +8,5 @@
             android:src="@drawable/bg_glass" />
     </item>
 
+    <item android:drawable="@color/guide_wash" />
 </layer-list>
