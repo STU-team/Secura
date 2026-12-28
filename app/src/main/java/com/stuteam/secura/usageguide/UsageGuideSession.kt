@@ -154,6 +154,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var barLp: WindowManager.LayoutParams? = null
     private var nextButton: TextView? = null
     private var prevButton: TextView? = null
+    private var riskOverlayView: View? = null
+    private var lastRenderedHint = ""
+    private var revealUntil = 0L
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -423,6 +426,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             }
             pendingFrame = null
             confirmClickedAt = null
+            riskOverlayView?.visibility = View.GONE
             canvasView?.visibility = View.GONE
             barView?.visibility = View.GONE
             updateTouchShields(emptyList(), false)
@@ -460,6 +464,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private fun renderStep(
         target: Rect?, hint: String, shield: Boolean, extra: Rect? = null, preview: Rect? = null
     ) {
+        lastRenderedHint = hint
         lastTarget = target
         touchHoles = listOfNotNull(target, extra)
         shieldActive = shield
@@ -516,9 +521,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 val exit = makeBarButton("退出", false, minWidthDp = 54) { release() }
                 bar.addView(exit, barButtonLp())
             } else {
-                prevButton = makeBarButton("上一步", false) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
-                nextButton = makeBarButton("下一步", true) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
-                bar.addView(makeBarButton("退出", false) { release() }, barButtonLp())
+                prevButton = makeBarButton("上一步", false, minWidthDp = 60, textSizeSp = 16f) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
+                nextButton = makeBarButton("下一步", true, minWidthDp = 60, textSizeSp = 16f) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
+                bar.addView(makeBarButton("再说一遍", false, minWidthDp = 70, textSizeSp = 15f) { repeatCurrentHint() }, barButtonLp())
+                bar.addView(makeBarButton("退出", false, minWidthDp = 56, textSizeSp = 16f) { release() }, barButtonLp())
             }
             val lp = WindowManager.LayoutParams(
                 if (settingsGuide != null) service.resources.displayMetrics.widthPixels - dp(16)
@@ -539,10 +545,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
     }
 
-    private fun makeBarButton(label: String, primary: Boolean, minWidthDp: Int = 76, onClick: () -> Unit): TextView =
+    private fun makeBarButton(
+        label: String, primary: Boolean, minWidthDp: Int = 76, textSizeSp: Float = 17f, onClick: () -> Unit
+    ): TextView =
         TextView(service).apply {
             text = label
-            textSize = 17f
+            textSize = textSizeSp
             maxLines = 1
             gravity = Gravity.CENTER
             minWidth = dp(minWidthDp)
@@ -568,7 +576,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        lp.setMargins(dp(4), 0, dp(4), 0)
+        lp.setMargins(dp(2), 0, dp(2), 0)
         return lp
     }
 
@@ -637,6 +645,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
         barView = null
         instructionView = null
         barLp = null
+        riskOverlayView?.let { runCatching { windowManager.removeView(it) } }
+        riskOverlayView = null
+        revealUntil = 0L
+        lastRenderedHint = ""
         nextButton = null
         prevButton = null
         lastTarget = null
@@ -863,11 +875,13 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private fun refreshContactGuide(guide: UsageGuide, root: AccessibilityNodeInfo?, pkg: String) {
         contactHiddenClickRect = null
         if (root == null) {
+            setRiskOverlay(null)
             renderStep(null, "正在识别当前页面", false)
             return
         }
         val allowed = guide.steps.flatMap { it.page.packages }.toSet() + guide.targetPackage
         if (pkg !in allowed) {
+            setRiskOverlay(null)
             renderStep(null, "请回到刚才的应用", false)
             return
         }
@@ -957,14 +971,16 @@ class UsageGuideSession(private val service: AccessibilityService) {
             step.id in UsageGuideSteps.contactBranchEnds[guide.id].orEmpty()
         nextButton?.text = if (isTerminal) "完成" else "下一步"
         if (result.blocked) {
-            renderStep(null, result.blockReason ?: "请退出当前弹窗", false)
+            setRiskOverlay(result.blockReason ?: "请退出当前弹窗")
             return
         }
+        setRiskOverlay(null)
+        val overlayMode = GuideOverlayMode.decide(false, step.action?.overlayTouchMode?.name)
         val targetRect = result.targetRect?.let { Rect(it.left, it.top, it.right, it.bottom) }
-        val shield = step.action?.overlayTouchMode == OverlayTouchMode.SHIELD_OUTSIDE_HOLE &&
-            targetRect != null
+        val shield = overlayMode == GuideOverlayMode.SHIELD_HOLE && targetRect != null
         val elapsed = now - stepShownAt
-        val hideBox = (practiceLevel == 2 && elapsed < 8000L) || (practiceLevel == 3 && elapsed < 25000L)
+        val hideBox = now > revealUntil &&
+            ((practiceLevel == 2 && elapsed < 8000L) || (practiceLevel == 3 && elapsed < 25000L))
         if (hideBox) {
             contactHiddenClickRect = targetRect
             renderStep(null, step.hintShort, false)
@@ -991,6 +1007,69 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 }
             }) return false
         return true
+    }
+
+    private fun repeatCurrentHint() {
+        revealUntil = android.os.SystemClock.uptimeMillis() + 4000L
+        refreshFrame()
+        if (lastRenderedHint.isNotBlank()) barView?.announceForAccessibility(lastRenderedHint)
+    }
+
+    private fun setRiskOverlay(reason: String?) {
+        val existing = riskOverlayView
+        if (reason == null) {
+            existing?.visibility = View.GONE
+            canvasView?.visibility = View.VISIBLE
+            barView?.visibility = View.VISIBLE
+            return
+        }
+        canvasView?.visibility = View.GONE
+        barView?.visibility = View.GONE
+        updateTouchShields(emptyList(), false)
+        if (existing != null) {
+            existing.visibility = View.VISIBLE
+            return
+        }
+        val rootView = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#CC241C1C"))
+            setPadding(dp(24), 0, dp(24), 0)
+        }
+        val card = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(service, R.drawable.bg_permission_pending)
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        card.addView(UsageGuideUi.text(service, "先停一下，别点这里", 23f, R.color.text_primary, true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        })
+        card.addView(UsageGuideUi.text(service, reason.take(12), 17f, R.color.text_primary).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        val row = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val backBtn = makeBarButton("返回上一页", false, minWidthDp = 104) {
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        }
+        val exitBtn = makeBarButton("退出练习", true, minWidthDp = 104) { release() }
+        row.addView(backBtn, barButtonLp())
+        row.addView(exitBtn, barButtonLp())
+        card.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
+        rootView.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        windowManager.addView(rootView, lp)
+        riskOverlayView = rootView
     }
 
     private fun findTarget(root: AccessibilityNodeInfo?, keywords: List<String>): Rect? {
