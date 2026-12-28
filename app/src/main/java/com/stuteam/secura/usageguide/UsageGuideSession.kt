@@ -45,6 +45,7 @@ import com.stuteam.secura.recognize.usageguide.model.GuideLoadResult
 import com.stuteam.secura.recognize.usageguide.model.SliderGuideStatus
 import com.stuteam.secura.recognize.usageguide.model.UsageGuide
 import com.stuteam.secura.recognize.usageguide.model.UsageGuideLoader
+import com.stuteam.secura.recognize.usageguide.model.UsageGuideStep
 import com.stuteam.secura.recognize.usageguide.outcome.ObservedAction
 import com.stuteam.secura.recognize.usageguide.outcome.StepActionEvidence
 import com.stuteam.secura.recognize.usageguide.outcome.StepOutcome
@@ -462,7 +463,8 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun renderStep(
-        target: Rect?, hint: String, shield: Boolean, extra: Rect? = null, preview: Rect? = null
+        target: Rect?, hint: String, shield: Boolean, extra: Rect? = null, preview: Rect? = null,
+        gesture: GestureSpec? = null
     ) {
         lastRenderedHint = hint
         lastTarget = target
@@ -473,6 +475,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val instruction = instructionView
         if (instruction != null && instruction.text.toString() != hint) instruction.text = hint
         canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview, instruction != null)
+        canvasView?.setGesture(gesture)
         updateTouchShields(touchHoles, shield)
     }
 
@@ -985,7 +988,32 @@ class UsageGuideSession(private val service: AccessibilityService) {
             contactHiddenClickRect = targetRect
             renderStep(null, step.hintShort, false)
         } else {
-            renderStep(targetRect, step.hintShort, shield)
+            renderStep(targetRect, step.hintShort, shield, gesture = buildGesture(step, result, targetRect))
+        }
+    }
+
+    private fun buildGesture(
+        step: UsageGuideStep,
+        result: com.stuteam.secura.recognize.usageguide.model.StepResolution,
+        target: Rect?
+    ): GestureSpec? {
+        if (target == null) return null
+        val action = step.action ?: return null
+        val cx = target.exactCenterX()
+        val cy = target.exactCenterY()
+        return when (action.type) {
+            ActionType.TAP -> GestureSpec(DemoGestureType.TAP, GPoint(cx, cy), GPoint(cx, cy))
+            ActionType.LONG_PRESS -> GestureSpec(DemoGestureType.LONG_PRESS, GPoint(cx, cy), GPoint(cx, cy), action.holdMs ?: 800L)
+            ActionType.DRAG -> {
+                val start = result.actionPoint?.let { GPoint(it.x.toFloat(), it.y.toFloat()) } ?: GPoint(cx, target.bottom - target.height() * 0.2f)
+                val end = result.dragEndPoint?.let { GPoint(it.x.toFloat(), it.y.toFloat()) } ?: GPoint(cx, target.top + target.height() * 0.2f)
+                GestureSpec(DemoGestureType.DRAG, start, end)
+            }
+            ActionType.SWIPE -> {
+                val (s, e) = GestureGeometry.scrollEndpoints(GRect(target.left.toFloat(), target.top.toFloat(), target.right.toFloat(), target.bottom.toFloat()), service.resources.displayMetrics.heightPixels.toFloat())
+                GestureSpec(DemoGestureType.SCROLL, s, e)
+            }
+            else -> null
         }
     }
 
@@ -1145,6 +1173,54 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
     private var barBottomScreen: Int = 0
     private var previewOnly: Rect? = null
     private var strongHighlight = false
+    private var gestureSpec: GestureSpec? = null
+    private var gestureStartAt = android.os.SystemClock.uptimeMillis()
+    private val gestureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#D9306B52")
+        style = Paint.Style.FILL
+    }
+    private val gestureStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FF1F5C44")
+        style = Paint.Style.STROKE
+        strokeWidth = 4f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val gestureRingBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#80FFFFFF")
+        style = Paint.Style.STROKE
+        strokeWidth = 6f * density
+    }
+    private val gestureTagBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F2FFFFFF")
+        style = Paint.Style.FILL
+    }
+    private val gestureTagTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#173D2E")
+        textSize = 14f * density
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    private val frameRunnable = object : Runnable {
+        override fun run() {
+            if (gestureSpec != null && isAttachedToWindow) {
+                invalidate()
+                postDelayed(this, 32L)
+            }
+        }
+    }
+
+    fun setGesture(spec: GestureSpec?) {
+        if (gestureSpec == spec) return
+        gestureSpec = spec
+        gestureStartAt = android.os.SystemClock.uptimeMillis()
+        removeCallbacks(frameRunnable)
+        if (spec != null) post(frameRunnable) else invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(frameRunnable)
+        super.onDetachedFromWindow()
+    }
 
     fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?, strong: Boolean) {
         if (targets == newTargets && hint == newHint && barTopScreen == barTopY &&
@@ -1186,6 +1262,56 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         }
         val union = holes.firstOrNull()?.let { RectF(it).apply { holes.drop(1).forEach { rect -> union(rect) } } }
         drawBubble(canvas, w, h, union, preview)
+        gestureSpec?.let { drawGestureDemo(canvas, it, loc[0].toFloat(), loc[1].toFloat()) }
+    }
+
+    private fun drawGestureDemo(canvas: Canvas, spec: GestureSpec, locX: Float, locY: Float) {
+        val elapsed = android.os.SystemClock.uptimeMillis() - gestureStartAt
+        val f = GestureGeometry.frameAt(spec, elapsed)
+        val fx = f.x - locX
+        val fy = f.y - locY
+        when (spec.type) {
+            DemoGestureType.TAP -> {
+                val radius = (14f + f.rippleScale * 34f) * density
+                gestureStrokePaint.alpha = ((1f - f.rippleScale) * 220f).toInt().coerceIn(30, 255)
+                canvas.drawCircle(fx, fy, radius, gestureStrokePaint)
+                gestureStrokePaint.alpha = 255
+                canvas.drawCircle(fx, fy, 8f * density, gestureDotPaint)
+            }
+            DemoGestureType.LONG_PRESS -> {
+                val r = 28f * density
+                canvas.drawCircle(fx, fy, r, gestureRingBgPaint)
+                canvas.drawArc(RectF(fx - r, fy - r, fx + r, fy + r), -90f, 360f * f.ringProgress, false, gestureStrokePaint)
+                canvas.drawCircle(fx, fy, 7f * density, gestureDotPaint)
+                drawGestureTag(canvas, f.tag, fx, fy + r + 24f * density)
+            }
+            DemoGestureType.DRAG -> {
+                val sx = spec.start.x - locX
+                val sy = spec.start.y - locY
+                val ex = spec.end.x - locX
+                val ey = spec.end.y - locY
+                gestureStrokePaint.alpha = 130
+                canvas.drawLine(sx, sy, ex, ey, gestureStrokePaint)
+                gestureStrokePaint.alpha = 255
+                canvas.drawCircle(fx, fy, 13f * density, gestureDotPaint)
+            }
+            DemoGestureType.SCROLL -> {
+                val sx = spec.start.x - locX
+                val sy = spec.start.y - locY
+                gestureStrokePaint.alpha = 110
+                canvas.drawLine(sx, sy, f.x - locX, f.y - locY, gestureStrokePaint)
+                gestureStrokePaint.alpha = 255
+                canvas.drawCircle(fx, fy, 11f * density, gestureDotPaint)
+            }
+        }
+    }
+
+    private fun drawGestureTag(canvas: Canvas, text: String, cx: Float, cy: Float) {
+        if (text.isBlank()) return
+        val halfW = (text.length * 15f) * density / 2f + 8f * density
+        val box = RectF(cx - halfW, cy - 15f * density, cx + halfW, cy + 15f * density)
+        canvas.drawRoundRect(box, 14f * density, 14f * density, gestureTagBgPaint)
+        canvas.drawText(text, cx, cy + 5f * density, gestureTagTextPaint)
     }
 
     private fun drawBubble(canvas: Canvas, w: Float, h: Float, hole: RectF?, preview: RectF?) {
