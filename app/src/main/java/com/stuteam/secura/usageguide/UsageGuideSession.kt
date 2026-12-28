@@ -666,6 +666,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 isClickable = true
                 visibility = View.GONE
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setOnTouchListener { _, ev ->
+                    if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                        onShieldTouchSignal?.invoke(ev.rawX.toInt(), ev.rawY.toInt(), android.os.SystemClock.uptimeMillis())
+                    }
+                    true
+                }
             }
             val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -1136,10 +1142,13 @@ class UsageGuideSession(private val service: AccessibilityService) {
 
     private fun dp(v: Int): Int = (v * density).toInt()
 
-    private companion object {
+    companion object {
         const val INITIAL_DELAY_MS = 900L
         const val SETTINGS_PACKAGE = "com.android.settings"
         const val TICK_MS = 1100L
+
+        @Volatile
+        var onShieldTouchSignal: ((x: Int, y: Int, eventTimeMs: Long) -> Unit)? = null
     }
 }
 

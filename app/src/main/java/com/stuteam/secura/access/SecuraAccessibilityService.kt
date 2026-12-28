@@ -39,6 +39,7 @@ class SecuraAccessibilityService : AccessibilityService() {
     private var risk: RiskOverlayManager? = null
     private var fallback: FallbackOverlayManager? = null
     private var usageGuideSession: UsageGuideSession? = null
+    private var actionBridge: UserActionSignalBridge? = null
     private var volumeKey: VolumeKeyTrigger? = null
     private var volumeBridge: VolumeKeyMediaBridge? = null
     private var recognizer: RecognitionRequester = SnapshotRecognitionRequester
@@ -100,6 +101,8 @@ class SecuraAccessibilityService : AccessibilityService() {
         risk = RiskOverlayManager(this)
         fallback = FallbackOverlayManager(this)
         usageGuideSession = UsageGuideSession(this)
+        actionBridge = UserActionSignalBridge(packageName)
+        UsageGuideSession.onShieldTouchSignal = { x, y, ts -> actionBridge?.onShieldTouch(x, y, ts) }
         volumeKey = VolumeKeyTrigger(this).also { volumeBridge = VolumeKeyMediaBridge(this, it) }
         val riskSpeaker = SpeechSpeaker(this)
         speaker = riskSpeaker
@@ -115,6 +118,7 @@ class SecuraAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val info = event ?: return
+        actionBridge?.onAccessibilityEvent(info)
         val session = usageGuideSession
         session?.onAccessibilityEvent(info)
         if (session?.isActive == true) return
@@ -460,6 +464,9 @@ class SecuraAccessibilityService : AccessibilityService() {
     }
 
     private fun release() {
+        UsageGuideSession.onShieldTouchSignal = null
+        actionBridge?.clear()
+        actionBridge = null
         usageGuideSession?.release()
         usageGuideSession = null
         mainHandler.removeCallbacksAndMessages(null)
