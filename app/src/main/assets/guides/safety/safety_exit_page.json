@@ -1,0 +1,59 @@
+{
+  "id": "safety_exit_page",
+  "title": "退出广告页面",
+  "category": "safety",
+  "wave": "P0",
+  "mode": "FULL",
+  "appProfile": "generic",
+  "targetPackage": "com.tencent.mm",
+  "steps": [
+    {
+      "id": "close_ad",
+      "canStartHere": true,
+      "page": {
+        "packages": [
+          "com.tencent.mm",
+          "com.android.browser",
+          "com.coloros.browser",
+          "com.heytap.browser",
+          "com.miui.browser",
+          "com.huawei.browser",
+          "com.android.chrome",
+          "com.android.settings"
+        ],
+        "anyTexts": ["广告", "立即下载", "立即安装", "领取", "查看详情", "跳过", "下载 App"]
+      },
+      "target": [
+        {
+          "texts": ["关闭", "跳过", "跳过广告", "关闭广告", "×", "X"],
+          "descs": ["关闭", "关闭广告", "跳过", "跳过广告"],
+          "regionHint": "TOP_RIGHT"
+        }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm",
+            "com.android.browser",
+            "com.coloros.browser",
+            "com.heytap.browser",
+            "com.miui.browser",
+            "com.huawei.browser",
+            "com.android.chrome",
+            "com.android.settings"
+          ],
+          "forbiddenTexts": ["立即下载", "立即安装", "领取红包", "查看详情", "下载 App"]
+        }
+      },
+      "timeoutMs": 20000,
+      "hintFull": "点右上角叉号，或按返回键",
+      "hintShort": "点右上叉号",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

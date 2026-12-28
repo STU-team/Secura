@@ -245,7 +245,8 @@ class KeywordWakeEngine(private val context: Context) {
         const val THREADS = 2
         const val ASR_MODEL = "asr/model.int8.onnx"
         const val ASR_TOKENS = "asr/tokens.txt"
-        const val ASR_LANGUAGE = "auto"
+        // 当前阶段仅普通话：语言提示固定 zh，不启用 yue 等方言；SenseVoice 模型本身仍为多语种
+        const val ASR_LANGUAGE = "zh"
         const val SPEECH_LEVEL = 0.012f
         const val SILENCE_CHUNKS = 4
         const val MIN_SEGMENT_SAMPLES = SAMPLE_RATE * 35 / 100

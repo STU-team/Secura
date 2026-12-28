@@ -1,0 +1,150 @@
+{
+  "id": "hospital_register",
+  "title": "预约挂号",
+  "category": "health",
+  "wave": "P2",
+  "mode": "HALF",
+  "appProfile": "wechat",
+  "targetPackage": "com.tencent.mm",
+  "steps": [
+    {
+      "id": "open_services",
+      "canStartHere": true,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["服务", "我"]
+      },
+      "target": [
+        { "texts": ["服务"], "descs": ["服务"], "regionHint": "CENTER" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["医疗健康", "城市服务", "生活服务"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "在“我”页面点服务",
+      "hintShort": "点服务",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_medical",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["医疗健康", "城市服务"]
+      },
+      "target": [
+        { "texts": ["医疗健康"], "descs": ["医疗健康"], "regionHint": "TOP" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["挂号", "就医", "医院"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点医疗健康进入",
+      "hintShort": "点医疗健康",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "choose_register",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["挂号", "就医", "医院"]
+      },
+      "target": [
+        { "texts": ["挂号", "预约挂号"], "descs": ["挂号", "预约挂号"], "regionHint": "TOP" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["选择医院", "医院列表", "挂号"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点预约挂号",
+      "hintShort": "点预约挂号",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "pick_department",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["选择医院", "医院列表", "挂号"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["选择科室", "科室", "选择医生"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "选好医院和科室",
+      "hintShort": "选医院科室",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "pick_doctor_time",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["选择科室", "科室", "选择医生"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.tencent.mm"],
+          "anyTexts": ["确认订单", "提交订单", "确认挂号", "预约信息"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "选医生和就诊时间",
+      "hintShort": "选医生时间",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "stop_before_confirm",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.tencent.mm"],
+        "anyTexts": ["确认订单", "提交订单", "确认挂号", "预约信息"]
+      },
+      "success": {
+        "type": "STOP_BEFORE_CONFIRM"
+      },
+      "timeoutMs": 30000,
+      "hintFull": "先别点确认，核对医院科室和时间",
+      "hintShort": "核对信息再继续",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

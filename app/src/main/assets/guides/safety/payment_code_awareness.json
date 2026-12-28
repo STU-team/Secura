@@ -1,0 +1,94 @@
+{
+  "id": "payment_code_awareness",
+  "title": "分清付款码",
+  "category": "safety",
+  "wave": "P1",
+  "mode": "KNOWLEDGE",
+  "appProfile": "secura_mock",
+  "targetPackage": "com.stuteam.secura",
+  "steps": [
+    {
+      "id": "what_is_payment_code",
+      "canStartHere": true,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["模拟付款码", "付款码"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["付款码像钥匙"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "付款码像一把钥匙",
+      "hintShort": "付款码像钥匙",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "code_refreshes",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["模拟付款码", "付款码"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["定时刷新"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "码会刷新，别截图发给别人",
+      "hintShort": "别截图发人",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "receipt_vs_payment",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["收款码", "付款码"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["收款码可出示"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "收款码可出示，付款码要保密",
+      "hintShort": "收款可给付款保密",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "stranger_asks_code",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["陌生人索要", "客服"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["一律拒绝"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "陌生人要付款码，一律拒绝",
+      "hintShort": "要码就拒绝",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "knowledge_finish",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["小结", "完成"]
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.stuteam.secura"],
+          "anyTexts": ["我知道了", "完成", "再看一遍"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "不点陌生链接，不发付款码",
+      "hintShort": "不发付款码",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "id": "scam_link_awareness",
+  "title": "防陌生链接",
+  "category": "safety",
+  "wave": "P2",
+  "mode": "KNOWLEDGE",
+  "appProfile": "secura_mock",
+  "targetPackage": "com.stuteam.secura",
+  "steps": [
+    {
+      "id": "suspicious_sms",
+      "canStartHere": true,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["模拟短信", "中奖", "退款"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["先别点链接"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "中奖退款短信，先别点链接",
+      "hintShort": "短信链接别点",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "urgency_trick",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["紧急通知", "账户异常"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["停下来"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "越催你点，越要停下来",
+      "hintShort": "越急越要停",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "phishing_form",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["密码", "验证码", "银行卡"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["是钓鱼"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "要密码验证码的页面是钓鱼",
+      "hintShort": "要密码是钓鱼",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "verify_official",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["官方App", "客服"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["官方渠道核实"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "用官方App核实，别回拨",
+      "hintShort": "官方渠道核实",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "knowledge_finish",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["小结", "完成"]
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.stuteam.secura"],
+          "anyTexts": ["我知道了", "完成", "再看一遍"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "不点不下载，有疑问问家人",
+      "hintShort": "不点不下载",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

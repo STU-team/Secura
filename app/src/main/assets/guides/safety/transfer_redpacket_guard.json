@@ -1,0 +1,94 @@
+{
+  "id": "transfer_redpacket_guard",
+  "title": "转账红包防骗练习",
+  "category": "safety",
+  "wave": "P1",
+  "mode": "KNOWLEDGE",
+  "appProfile": "secura_mock",
+  "targetPackage": "com.stuteam.secura",
+  "steps": [
+    {
+      "id": "urgent_borrow",
+      "canStartHere": true,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["模拟聊天", "急用钱"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["先打电话核实"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "有人急着借钱，先打电话核实",
+      "hintShort": "借钱先核实",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "fake_identity",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["模拟聊天", "头像"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["核实身份"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "头像声音都能仿，要核实身份",
+      "hintShort": "头像声音可仿",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "fake_redpacket",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["红包", "链接"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["不要点"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "陌生红包链接，不要点",
+      "hintShort": "陌生链接不点",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "verification_code",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["验证码"]
+      },
+      "success": {
+        "type": "TEXT_APPEARED",
+        "texts": ["不能给"]
+      },
+      "timeoutMs": 30000,
+      "hintFull": "验证码谁要都不能给",
+      "hintShort": "验证码不外泄",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "knowledge_finish",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.stuteam.secura"],
+        "anyTexts": ["小结", "完成"]
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.stuteam.secura"],
+          "anyTexts": ["我知道了", "完成", "再看一遍"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "拿不准先问家人或96110",
+      "hintShort": "拿不准问家人",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

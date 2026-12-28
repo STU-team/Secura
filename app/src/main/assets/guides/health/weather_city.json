@@ -1,0 +1,154 @@
+{
+  "id": "weather_city",
+  "title": "看天气",
+  "category": "health",
+  "wave": "P2",
+  "mode": "FULL",
+  "appProfile": "system_weather",
+  "targetPackage": "com.coloros.weather",
+  "steps": [
+    {
+      "id": "open_weather",
+      "canStartHere": true,
+      "page": {
+        "packages": [
+          "com.coloros.weather",
+          "com.miui.weather2",
+          "com.huawei.android.totemweather",
+          "com.android.weather",
+          "com.google.android.apps.weather"
+        ],
+        "anyTexts": ["天气", "温度", "°", "今天"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.coloros.weather",
+            "com.miui.weather2",
+            "com.huawei.android.totemweather",
+            "com.android.weather",
+            "com.google.android.apps.weather"
+          ],
+          "anyTexts": ["天气", "温度", "°", "今天"]
+        }
+      },
+      "timeoutMs": 20000,
+      "hintFull": "打开天气 App",
+      "hintShort": "打开天气",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "read_today",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.coloros.weather",
+          "com.miui.weather2",
+          "com.huawei.android.totemweather",
+          "com.android.weather",
+          "com.google.android.apps.weather"
+        ],
+        "anyTexts": ["天气", "温度", "°"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.coloros.weather",
+            "com.miui.weather2",
+            "com.huawei.android.totemweather",
+            "com.android.weather",
+            "com.google.android.apps.weather"
+          ],
+          "anyTexts": ["今天", "明天", "湿度", "风力", "预警"]
+        }
+      },
+      "timeoutMs": 20000,
+      "hintFull": "看今天温度和天气",
+      "hintShort": "看今日天气",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_city_manage",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.coloros.weather",
+          "com.miui.weather2",
+          "com.huawei.android.totemweather",
+          "com.android.weather",
+          "com.google.android.apps.weather"
+        ],
+        "anyTexts": ["今天", "明天", "湿度", "风力"]
+      },
+      "target": [
+        { "texts": ["城市", "管理城市", "添加城市"], "descs": ["城市管理", "添加城市", "搜索城市"], "regionHint": "TOP_RIGHT" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.coloros.weather",
+            "com.miui.weather2",
+            "com.huawei.android.totemweather",
+            "com.android.weather",
+            "com.google.android.apps.weather"
+          ],
+          "anyTexts": ["添加城市", "搜索城市", "城市管理", "我的城市"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点城市管理可加城市",
+      "hintShort": "点城市管理",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "search_city",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.coloros.weather",
+          "com.miui.weather2",
+          "com.huawei.android.totemweather",
+          "com.android.weather",
+          "com.google.android.apps.weather"
+        ],
+        "anyTexts": ["添加城市", "搜索城市", "城市管理"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.coloros.weather",
+            "com.miui.weather2",
+            "com.huawei.android.totemweather",
+            "com.android.weather",
+            "com.google.android.apps.weather"
+          ],
+          "anyTexts": ["搜索结果", "城市", "汕头"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "输入要查的城市名",
+      "hintShort": "输入城市名",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

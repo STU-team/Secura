@@ -1,0 +1,132 @@
+{
+  "id": "emergency_sos",
+  "title": "设置紧急联系人",
+  "category": "safety",
+  "wave": "P1",
+  "mode": "FULL",
+  "appProfile": "system_settings",
+  "targetPackage": "com.android.settings",
+  "steps": [
+    {
+      "id": "open_settings",
+      "canStartHere": true,
+      "page": {
+        "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+        "anyTexts": ["设置", "安全", "隐私"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+          "anyTexts": ["设置", "安全", "隐私", "紧急"]
+        }
+      },
+      "timeoutMs": 20000,
+      "hintFull": "打开手机设置",
+      "hintShort": "打开设置",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_safety",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+        "anyTexts": ["设置", "安全", "隐私"]
+      },
+      "target": [
+        { "texts": ["安全", "安全与隐私", "紧急情况", "安全和隐私"], "descs": ["安全", "安全与隐私", "紧急情况"], "regionHint": "CENTER" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+          "anyTexts": ["紧急联系人", "SOS", "紧急救助", "紧急呼叫"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点安全或紧急情况",
+      "hintShort": "点安全",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_emergency_contact",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+        "anyTexts": ["紧急联系人", "SOS", "紧急救助", "紧急呼叫"]
+      },
+      "target": [
+        { "texts": ["紧急联系人", "SOS 紧急联络", "紧急救助", "紧急呼叫"], "descs": ["紧急联系人", "SOS 紧急联络"], "regionHint": "CENTER" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+          "anyTexts": ["添加紧急联系人", "紧急联系人", "添加联系人", "已添加"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点紧急联系人",
+      "hintShort": "点紧急联系人",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "add_family_contact",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+        "anyTexts": ["添加紧急联系人", "紧急联系人", "添加联系人"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+          "anyTexts": ["已添加", "紧急联系人", "联系人列表", "确定"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "从通讯录选一位家人",
+      "hintShort": "选一位家人",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "enable_sos",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+        "anyTexts": ["已添加", "紧急联系人", "联系人列表"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.android.settings", "com.coloros.settings", "com.miui.securitycenter"],
+          "anyTexts": ["SOS", "紧急呼叫", "已开启", "连按"]
+        }
+      },
+      "timeoutMs": 30000,
+      "hintFull": "只设置联系人，别真的拨打",
+      "hintShort": "别真的拨打",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

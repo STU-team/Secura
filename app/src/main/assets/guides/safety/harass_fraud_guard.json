@@ -1,0 +1,106 @@
+{
+  "id": "harass_fraud_guard",
+  "title": "拦截骚扰电话",
+  "category": "safety",
+  "wave": "P1",
+  "mode": "FULL",
+  "appProfile": "system_dialer",
+  "targetPackage": "com.android.dialer",
+  "steps": [
+    {
+      "id": "open_phone",
+      "canStartHere": true,
+      "page": {
+        "packages": ["com.android.dialer", "com.coloros.dialer", "com.miui.dialer", "com.android.settings"],
+        "anyTexts": ["电话", "拨号", "最近通话", "设置"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.android.dialer", "com.coloros.dialer", "com.miui.dialer", "com.android.settings"],
+          "anyTexts": ["电话", "拨号", "最近通话", "骚扰拦截", "设置"]
+        }
+      },
+      "timeoutMs": 20000,
+      "hintFull": "打开电话或设置",
+      "hintShort": "打开电话",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "open_block_list",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.android.dialer", "com.coloros.dialer", "com.miui.dialer", "com.android.settings"],
+        "anyTexts": ["电话", "拨号", "最近通话", "设置"]
+      },
+      "target": [
+        { "texts": ["骚扰拦截", "拦截规则", "骚扰电话拦截", "来电拦截"], "descs": ["骚扰拦截", "拦截规则", "骚扰电话拦截"], "regionHint": "CENTER" }
+      ],
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.android.dialer", "com.coloros.dialer", "com.miui.dialer", "com.android.settings"],
+          "anyTexts": ["骚扰拦截", "拦截规则", "拦截", "黑名单"]
+        }
+      },
+      "timeoutMs": 15000,
+      "hintFull": "点骚扰拦截",
+      "hintShort": "点骚扰拦截",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "enable_intercept",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.android.dialer", "com.coloros.dialer", "com.miui.dialer", "com.android.settings"],
+        "anyTexts": ["骚扰拦截", "拦截规则", "拦截", "黑名单"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.android.dialer", "com.coloros.dialer", "com.miui.dialer", "com.android.settings"],
+          "anyTexts": ["已开启", "骚扰电话拦截", "拦截", "智能拦截"]
+        }
+      },
+      "timeoutMs": 20000,
+      "hintFull": "打开骚扰电话拦截开关",
+      "hintShort": "打开拦截开关",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "add_blacklist",
+      "canStartHere": false,
+      "page": {
+        "packages": ["com.android.dialer", "com.coloros.dialer", "com.miui.dialer", "com.android.settings"],
+        "anyTexts": ["已开启", "骚扰电话拦截", "拦截", "智能拦截"]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": ["com.android.dialer", "com.coloros.dialer", "com.miui.dialer", "com.android.settings"],
+          "anyTexts": ["黑名单", "添加号码", "拦截记录", "已拦截"]
+        }
+      },
+      "timeoutMs": 20000,
+      "hintFull": "陌生号码可加入黑名单",
+      "hintShort": "可加黑名单",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}
