@@ -48,8 +48,11 @@ import com.stuteam.secura.recognize.usageguide.model.UsageGuideLoader
 import com.stuteam.secura.recognize.usageguide.model.UsageGuideStep
 import com.stuteam.secura.recognize.usageguide.outcome.ObservedAction
 import com.stuteam.secura.recognize.usageguide.outcome.StepActionEvidence
-import com.stuteam.secura.recognize.usageguide.outcome.StepOutcome
 import com.stuteam.secura.recognize.usageguide.outcome.StepOutcomeEvaluator
+import com.stuteam.secura.access.ActionSignalKind
+import com.stuteam.secura.access.UserActionSignal
+import com.stuteam.secura.flow.usageguide.LessonStepCompletionEvaluator
+import com.stuteam.secura.flow.usageguide.VerdictAction
 
 data class UsageStep(val hint: String, val keywords: List<String>)
 
@@ -218,6 +221,27 @@ class UsageGuideSession(private val service: AccessibilityService) {
         handler.postDelayed(tickRunnable, INITIAL_DELAY_MS)
     }
 
+    private val completion = LessonStepCompletionEvaluator()
+    private var visibleSettingsStep: UsageGuideStep? = null
+
+    fun onActionSignal(signal: UserActionSignal) {
+        val guide = settingsGuide ?: return
+        if (!isActive || wireless != null || signal.eventTimeMs < stepShownAt) return
+        val step = visibleSettingsStep ?: return
+        val outside = signal.kind == ActionSignalKind.SHIELD_OUTSIDE_TOUCH
+        if (!outside && signal.packageName != guide.targetPackage) return
+        if (!outside && signal.kind != ActionSignalKind.CLICK && signal.kind != ActionSignalKind.LONG_PRESS) return
+        val target = lastTarget?.let { ScreenRect(it.left, it.top, it.right, it.bottom) }
+        // 点击只能触发复核，最终完成必须由下一帧系统状态确认。
+        val verdict = completion.adjudicate(step, signal.forLesson(), target, null)
+        if (verdict.action == VerdictAction.RISK_BLOCK) {
+            release()
+            Toast.makeText(service, verdict.message, Toast.LENGTH_SHORT).show()
+        } else if (outside && verdict.action == VerdictAction.STAY_HINT) {
+            Toast.makeText(service, verdict.message, Toast.LENGTH_SHORT).show()
+        } else if (!outside) scheduleSoon()
+    }
+
     fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!isActive) return
         val pkg = event.packageName?.toString().orEmpty()
@@ -316,6 +340,8 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     fun release() {
+        completion.reset()
+        visibleSettingsStep = null
         isActive = false
         handler.removeCallbacksAndMessages(null)
         removeWindows()
@@ -718,6 +744,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         Settings.System.getLong(service.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, -1L).takeIf { it > 0 }
 
     private fun refreshSettingsGuide(guide: UsageGuide, root: AccessibilityNodeInfo?, pkg: String) {
+        visibleSettingsStep = null
         // 设置应用字号时可能短暂没有活动窗口，不丢掉点击前的快照。
         if (root == null || pkg.isEmpty()) {
             renderStep(null, "正在确认设置", false)
@@ -796,9 +823,15 @@ class UsageGuideSession(private val service: AccessibilityService) {
         val clickedAt = confirmClickedAt
         if (before != null) {
             val evidence = clickedAt?.let { StepActionEvidence(ObservedAction.CLICK, pkg, true) }
-            if (StepOutcomeEvaluator.evaluate(guide.steps.last(), before, current, screen, evidence, fontScaleAtStart) ==
-                StepOutcome.COMPLETED
-            ) {
+            val last = guide.steps.last()
+            val outcome = StepOutcomeEvaluator.evaluate(last, before, current, screen, evidence, fontScaleAtStart)
+            val verdict = completion.adjudicate(last, null, null, outcome)
+            if (verdict.action == VerdictAction.RISK_BLOCK) {
+                release()
+                Toast.makeText(service, verdict.message, Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (verdict.action == VerdictAction.ADVANCE) {
                 finishGuide()
                 return
             }
@@ -816,6 +849,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             renderStep(null, result.blockReason ?: "请先退出风险页面", true)
             return
         }
+        visibleSettingsStep = step
         if (result?.sliderStatus == SliderGuideStatus.ALREADY_AT_TARGET) {
             finishGuide()
             return

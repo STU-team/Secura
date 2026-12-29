@@ -101,7 +101,9 @@ class SecuraAccessibilityService : AccessibilityService() {
         risk = RiskOverlayManager(this)
         fallback = FallbackOverlayManager(this)
         usageGuideSession = UsageGuideSession(this)
-        actionBridge = UserActionSignalBridge(packageName)
+        actionBridge = UserActionSignalBridge(packageName).also { bridge ->
+            bridge.onSignal = { signal -> usageGuideSession?.onActionSignal(signal) }
+        }
         UsageGuideSession.onShieldTouchSignal = { x, y, ts -> actionBridge?.onShieldTouch(x, y, ts) }
         volumeKey = VolumeKeyTrigger(this).also { volumeBridge = VolumeKeyMediaBridge(this, it) }
         val riskSpeaker = SpeechSpeaker(this)
