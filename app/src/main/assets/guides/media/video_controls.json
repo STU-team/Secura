@@ -1,0 +1,235 @@
+{
+  "id": "video_controls",
+  "title": "视频暂停和音量",
+  "category": "media",
+  "wave": "P1",
+  "mode": "FULL",
+  "appProfile": "douyin",
+  "targetPackage": "com.ss.android.ugc.aweme",
+  "steps": [
+    {
+      "id": "video_controls_pause",
+      "canStartHere": true,
+      "page": {
+        "packages": [
+          "com.ss.android.ugc.aweme"
+        ],
+        "anyTexts": [
+          "暂停",
+          "暂停播放"
+        ]
+      },
+      "target": {
+        "texts": [
+          "暂停",
+          "暂停播放"
+        ],
+        "descs": [
+          "暂停",
+          "暂停播放"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.ss.android.ugc.aweme"
+          ],
+          "anyTexts": [
+            "播放",
+            "继续播放"
+          ],
+          "forbiddenTexts": [
+            "暂停",
+            "暂停播放"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点暂停，先让画面停下来",
+      "hintShort": "点暂停",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "video_controls_play",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.ss.android.ugc.aweme"
+        ],
+        "anyTexts": [
+          "播放",
+          "继续播放"
+        ],
+        "forbiddenTexts": [
+          "暂停",
+          "暂停播放"
+        ]
+      },
+      "target": {
+        "texts": [
+          "继续播放",
+          "播放"
+        ],
+        "descs": [
+          "继续播放",
+          "播放"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.ss.android.ugc.aweme"
+          ],
+          "anyTexts": [
+            "全屏观看",
+            "横屏播放",
+            "全屏"
+          ],
+          "forbiddenTexts": [
+            "退出全屏",
+            "退出横屏",
+            "继续播放"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点播放，继续看视频",
+      "hintShort": "点播放",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "video_controls_full",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.ss.android.ugc.aweme"
+        ],
+        "anyTexts": [
+          "全屏观看",
+          "横屏播放",
+          "全屏"
+        ],
+        "forbiddenTexts": [
+          "退出全屏",
+          "退出横屏",
+          "继续播放"
+        ]
+      },
+      "target": {
+        "texts": [
+          "全屏观看",
+          "横屏播放",
+          "全屏"
+        ],
+        "descs": [
+          "全屏观看",
+          "横屏播放",
+          "全屏"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.ss.android.ugc.aweme"
+          ],
+          "anyTexts": [
+            "退出全屏",
+            "退出横屏"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点全屏，看大画面",
+      "hintShort": "点全屏",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "video_controls_volume",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.ss.android.ugc.aweme"
+        ],
+        "anyTexts": [
+          "退出全屏",
+          "退出横屏"
+        ]
+      },
+      "action": {
+        "type": "VOLUME_UP",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "VOLUME_KEY_INCREASED"
+      },
+      "timeoutMs": 45000,
+      "hintFull": "按一下手机侧面的音量加键",
+      "hintShort": "按音量加键",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "video_controls_leave",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.ss.android.ugc.aweme"
+        ],
+        "anyTexts": [
+          "退出全屏",
+          "退出横屏"
+        ]
+      },
+      "target": {
+        "texts": [
+          "退出全屏",
+          "退出横屏"
+        ],
+        "descs": [
+          "退出全屏",
+          "退出横屏"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.ss.android.ugc.aweme"
+          ],
+          "anyTexts": [
+            "全屏观看",
+            "横屏播放",
+            "全屏"
+          ],
+          "forbiddenTexts": [
+            "退出全屏",
+            "退出横屏",
+            "继续播放"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点退出全屏，回到原来的画面",
+      "hintShort": "退出全屏",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

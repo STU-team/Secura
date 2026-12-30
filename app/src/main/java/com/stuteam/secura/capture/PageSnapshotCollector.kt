@@ -66,9 +66,14 @@ object PageSnapshotCollector {
         val isSurface = className.contains("SurfaceView") || className.contains("UnityPlayer") ||
             className.contains("GameView")
         // 游戏或拍摄画面常只有 SurfaceView 这类无文字容器，保留下来给识别层做辅助判断
+        val range = if (!masked && !isEditable) node.rangeInfo else null
         val hasStructuralControl = node.isVisibleToUser && !isEditable &&
-            ((node.isClickable && resourceId.isNotEmpty()) || isSurface)
+            ((node.isClickable && resourceId.isNotEmpty()) || resourceId == "com.oppo.launcher:id/clear_all_panel" ||
+                resourceId == "com.coloros.gallery3d:id/picture_root_view" || isSurface || node.isCheckable ||
+                range != null || className.endsWith("SeekBar") || className.endsWith("NumberPicker"))
         val destination = when {
+            !node.isVisibleToUser -> null
+            isPassword && !maskedParent && structuralNodes.size < MAX_STRUCTURAL_NODES -> structuralNodes
             masked -> null
             hasText && out.size < MAX_TEXT_NODES -> out
             hasStructuralControl && structuralNodes.size < MAX_STRUCTURAL_NODES -> structuralNodes
@@ -83,11 +88,20 @@ object PageSnapshotCollector {
                     text = text,
                     desc = desc,
                     className = className,
-                    clickable = clickableHere,
+                    clickable = clickableHere && !masked,
                     bounds = bounds,
                     packageName = node.packageName?.toString().orEmpty(),
-                    resourceId = resourceId,
-                    parentResourceId = parentResourceId
+                    resourceId = if (masked) "" else resourceId,
+                    parentResourceId = if (masked) "" else parentResourceId,
+                    enabled = node.isEnabled && !masked,
+                    checkable = node.isCheckable && !masked,
+                    checked = node.isChecked && !masked,
+                    selected = node.isSelected && !masked,
+                    scrollable = node.isScrollable && !masked,
+                    password = isPassword,
+                    rangeMin = range?.min?.toDouble(),
+                    rangeMax = range?.max?.toDouble(),
+                    rangeCurrent = range?.current?.toDouble()
                 )
             )
         }

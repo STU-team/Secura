@@ -1,0 +1,274 @@
+{
+  "id": "wx_font_size",
+  "title": "微信字体调大",
+  "category": "setting",
+  "wave": "P1",
+  "mode": "FULL",
+  "appProfile": "wechat",
+  "targetPackage": "com.tencent.mm",
+  "steps": [
+    {
+      "id": "wx_font_size_me",
+      "canStartHere": true,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "通讯录",
+          "发现",
+          "我"
+        ]
+      },
+      "target": {
+        "texts": [
+          "我"
+        ],
+        "descs": [
+          "我"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm"
+          ],
+          "allTexts": [
+            "收藏",
+            "设置"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点右下角的我",
+      "hintShort": "点我",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "wx_font_size_settings",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "收藏",
+          "设置"
+        ]
+      },
+      "target": {
+        "texts": [
+          "设置"
+        ],
+        "descs": [
+          "设置"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm"
+          ],
+          "allTexts": [
+            "设置",
+            "通用"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点设置",
+      "hintShort": "点设置",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "wx_font_size_general",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "设置",
+          "通用"
+        ]
+      },
+      "target": {
+        "texts": [
+          "通用"
+        ],
+        "descs": [
+          "通用"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm"
+          ],
+          "allTexts": [
+            "通用",
+            "字体大小"
+          ],
+          "forbiddenTexts": [
+            "完成"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点通用",
+      "hintShort": "点通用",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "wx_font_size_font",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "通用",
+          "字体大小"
+        ],
+        "forbiddenTexts": [
+          "完成"
+        ]
+      },
+      "target": {
+        "texts": [
+          "字体大小"
+        ],
+        "descs": [
+          "字体大小"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm"
+          ],
+          "allTexts": [
+            "字体大小",
+            "完成"
+          ],
+          "requiredTargets": [
+            {
+              "classNames": [
+                "android.widget.SeekBar"
+              ]
+            }
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点字体大小",
+      "hintShort": "点字体大小",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "wx_font_size_adjust",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "字体大小",
+          "完成"
+        ],
+        "requiredTargets": [
+          {
+            "classNames": [
+              "android.widget.SeekBar"
+            ]
+          }
+        ]
+      },
+      "target": {
+        "classNames": [
+          "android.widget.SeekBar"
+        ]
+      },
+      "action": {
+        "type": "DRAG",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "SLIDER_CHANGED",
+        "target": {
+          "classNames": [
+            "android.widget.SeekBar"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "左右拖动，看清后再松手",
+      "hintShort": "拖动字号滑块",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "wx_font_size_save",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "字体大小",
+          "完成"
+        ]
+      },
+      "target": {
+        "texts": [
+          "完成"
+        ],
+        "descs": [
+          "完成"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm"
+          ],
+          "allTexts": [
+            "通用",
+            "字体大小"
+          ],
+          "forbiddenTexts": [
+            "完成"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "看清楚了，再点完成",
+      "hintShort": "点完成",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

@@ -12,6 +12,10 @@
         android:required="false" />
 
 <queries>
+        <package android:name="com.autonavi.minimap" />
+        <package android:name="com.ss.android.ugc.aweme" />
+        <package android:name="com.android.soundrecorder" />
+        <package android:name="com.coloros.soundrecorder" />
         <package android:name="com.coloros.calendar" />
         <package android:name="com.android.calendar" />
         <package android:name="com.google.android.calendar" />

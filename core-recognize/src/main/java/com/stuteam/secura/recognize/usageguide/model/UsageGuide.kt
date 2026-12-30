@@ -6,7 +6,7 @@ import com.stuteam.secura.recognize.ScreenRect
 enum class UsageGuideCategory { CONTACT, SETTING, TRAVEL, MEDIA, HEALTH, SAFETY }
 enum class GuideWave { P0, P1, P2 }
 enum class TeachingMode { FULL, HALF, KNOWLEDGE }
-enum class ActionType { TAP, LONG_PRESS, DRAG, SWIPE, TOGGLE, INPUT_SELF }
+enum class ActionType { TAP, LONG_PRESS, DRAG, SWIPE, TOGGLE, INPUT_SELF, VOLUME_UP }
 enum class OverlayTouchMode { SHIELD_OUTSIDE_HOLE, FREE_PRACTICE }
 enum class WrongActionPolicy { STAY_CURRENT_STEP }
 enum class RegionHint { TOP, BOTTOM, LEFT, RIGHT, CENTER, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
@@ -72,6 +72,8 @@ sealed interface SuccessCondition {
     ) : SuccessCondition
     data class SliderReached(val target: TargetSelector, val minProgress: Double,
         val alternatives: List<TargetSelector> = emptyList()) : SuccessCondition
+    data class SliderChanged(val target: TargetSelector) : SuccessCondition
+    data object VolumeKeyIncreased : SuccessCondition
     data object BrightnessIncreased : SuccessCondition
     data object MediaVolumeIncreased : SuccessCondition
     data object PhotoSaved : SuccessCondition

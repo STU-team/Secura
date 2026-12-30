@@ -1,0 +1,180 @@
+{
+  "id": "transit_qr",
+  "title": "出示乘车码",
+  "category": "travel",
+  "wave": "P2",
+  "mode": "FULL",
+  "appProfile": "wechat",
+  "targetPackage": "com.tencent.mm",
+  "steps": [
+    {
+      "id": "transit_qr_discover",
+      "canStartHere": true,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "发现",
+          "我",
+          "通讯录"
+        ]
+      },
+      "target": {
+        "texts": [
+          "发现"
+        ],
+        "descs": [
+          "发现"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm"
+          ],
+          "allTexts": [
+            "发现",
+            "小程序"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "在微信下方点发现",
+      "hintShort": "点发现",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "transit_qr_mini",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "发现",
+          "小程序"
+        ]
+      },
+      "target": {
+        "texts": [
+          "小程序"
+        ],
+        "descs": [
+          "小程序"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm"
+          ],
+          "allTexts": [
+            "小程序",
+            "乘车码"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点小程序",
+      "hintShort": "点小程序",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "transit_qr_open",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "小程序",
+          "乘车码"
+        ]
+      },
+      "target": {
+        "texts": [
+          "乘车码"
+        ],
+        "descs": [
+          "乘车码"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm"
+          ],
+          "allTexts": [
+            "乘车码"
+          ],
+          "anyTexts": [
+            "切换城市",
+            "当前城市",
+            "选择城市"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "只点自己用过的官方乘车码",
+      "hintShort": "打开已开通的乘车码",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "transit_qr_city",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.tencent.mm"
+        ],
+        "allTexts": [
+          "乘车码"
+        ],
+        "anyTexts": [
+          "切换城市",
+          "当前城市",
+          "选择城市"
+        ]
+      },
+      "action": {
+        "type": "INPUT_SELF",
+        "overlayTouchMode": "FREE_PRACTICE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.tencent.mm"
+          ],
+          "allTexts": [
+            "乘车码"
+          ],
+          "anyTexts": [
+            "请对准扫码区",
+            "刷新二维码",
+            "请将二维码对准"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "核对城市，只展示已开通的码",
+      "hintShort": "核对乘车城市",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

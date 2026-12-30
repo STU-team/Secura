@@ -23,8 +23,10 @@ object PageStepMatcher {
     fun resolveEntry(guide: UsageGuide, snapshot: PageSnapshot, screen: ScreenRect): StepResolution? {
         if (guide.mode == TeachingMode.KNOWLEDGE) return null
         val first = guide.steps.firstOrNull() ?: return null
-        val risk = riskReason(snapshot)
+        val risk = riskReason(snapshot, guide.id == "transit_qr")
         if (risk != null) return blockedResult(guide.id, first.id, risk)
+        if (guide.id == "camera_photo" && ExtraControls.camera(snapshot, screen,
+                StepResolution(guide.id, first.id, false, false)) != null) return null
         val entry = guide.steps.singleOrNull { it.canStartHere && matchingNodes(it.page, snapshot, screen) != null }
             ?: return null
         return resolve(guide.id, entry, snapshot, screen)
@@ -43,7 +45,28 @@ object PageStepMatcher {
         screen: ScreenRect
     ): StepResolution {
         val result = StepResolution(guideId, step.id, pageMatched = false, targetFound = false)
-        riskReason(snapshot)?.let { return blockedResult(guideId, step.id, it) }
+        riskReason(snapshot, guideId == "transit_qr")?.let { return blockedResult(guideId, step.id, it) }
+        if (snapshot.packageName in step.page.packages) {
+            if (guideId == "camera_photo") ExtraControls.camera(snapshot, screen, result)?.let { return it }
+            if (guideId == "calendar_remind" && step.id == "set_time") {
+                ExtraControls.timeWheel(snapshot, screen, result)?.let { return it }
+            }
+        }
+        if (guideId == "video_controls" && snapshot.packageName in step.page.packages) {
+            val scene = PageRecognizer.recognize(snapshot.copy(nodes = activeNodes(snapshot)))
+            if (scene.sceneType == com.stuteam.secura.recognize.SceneType.LIVE_STREAM ||
+                scene.sceneType == com.stuteam.secura.recognize.SceneType.LIVE_SHOPPING) {
+                // 直播分支只教退出；不把直播中的播放或购物控件当作视频课目标。
+                val rect = scene.steps.firstOrNull()?.targetRect?.let {
+                    ScreenRect(it[0], it[1], it[2], it[3]).intersect(screen)
+                }?.takeIf { bounds ->
+                    activeNodes(snapshot).singleOrNull { it.bounds == bounds && it.clickable &&
+                        (it.text.ifBlank { it.desc }.trim() in setOf("关闭", "退出直播", "关闭直播", "退出直播间")) } != null
+                }
+                return result.copy(targetFound = rect != null, targetRect = rect,
+                    actionHint = if (rect == null) "先返回，退出直播" else "点这里退出直播")
+            }
+        }
         val nodes = matchingNodes(step.page, snapshot, screen)
             ?: return result.copy(unknownReason = "当前页面未匹配")
         if (step.success == SuccessCondition.StopBeforeConfirm) {
@@ -142,7 +165,9 @@ internal fun PageNode.matchesState(condition: SuccessCondition.NodeState): Boole
         (condition.selected == null || selected == condition.selected)
 
 // 系统验证弹窗可能属于另一个包。逐窗判定，避免把不同窗口的金额和按钮拼成付款证据。
-internal fun riskReason(snapshot: PageSnapshot): String? {
+private val transitRisk = Regex("充值|免密|签约|付款|开通支付|支付确认|确认支付|自动扣款|支付密码|立即支付|授权扣款")
+
+internal fun riskReason(snapshot: PageSnapshot, transit: Boolean = false): String? {
     val windows = snapshot.nodes.filter { node ->
         val window = node.window
         node.packageName != securaPackage && window?.packageName != securaPackage &&
@@ -153,6 +178,8 @@ internal fun riskReason(snapshot: PageSnapshot): String? {
     }
     for ((source, nodes) in windows) {
         if (nodes.any { it.password }) return "请先离开密码输入页面"
+        if (transit && nodes.any { transitRisk.containsMatchIn(it.text.normalized()) ||
+                transitRisk.containsMatchIn(it.desc.normalized()) }) return "涉及扣款或签约，请先停下"
         val page = snapshot.copy(packageName = source.second, nodes = nodes)
         PageRecognizer.recognizeHighRisk(page)?.let { return it.blockReason ?: it.title }
     }

@@ -196,7 +196,7 @@ class SecuraAccessibilityService : AccessibilityService() {
     }
 
     /** A-21 LessonEngine 2.0 编排入口，供健康生活、安全防骗等课程使用 */
-    fun startGuidedLesson(guideId: String): Boolean {
+    fun startGuidedLesson(guideId: String, allowFontOcr: Boolean = false): Boolean {
         stopGuidedLesson()
         usageGuideSession?.release()
         val controller = com.stuteam.secura.usageguide.GuideSessionController(
@@ -218,7 +218,7 @@ class SecuraAccessibilityService : AccessibilityService() {
             stopSpeaking = { speaker?.interrupt() },
             onClosed = { guideController = null }
         )
-        val ok = controller.start(guideId)
+        val ok = controller.start(guideId, allowFontOcr)
         if (ok) guideController = controller else controller.stop()
         return ok
     }

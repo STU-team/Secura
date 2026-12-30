@@ -177,7 +177,7 @@
       "targetLabel": "手机控制中心与设置",
       "launchKind": "package",
       "launchTarget": "com.android.settings",
-      "summary": "下拉控制中心点开开关",
+      "summary": "练习手电筒、屏幕亮度和媒体音量",
       "preparation": ["认识从屏幕顶部往下拉的通知与控制中心手势"],
       "safetyNote": "手电筒用完记得关掉，免得放包里发烫耗电。"
     },
@@ -237,7 +237,7 @@
       "targetLabel": "ColorOS 最近任务界面",
       "launchKind": "none",
       "launchTarget": "",
-      "summary": "在最近任务里上滑关掉",
+      "summary": "先保存工作，再清理不用的后台应用",
       "preparation": ["先按屏幕下方方块键或底部上滑停顿进入最近任务"],
       "safetyNote": "清理后台不会删除微信聊天记录和照片。"
     },
@@ -252,7 +252,7 @@
       "targetLabel": "高德地图（指定演示档案）",
       "launchKind": "package",
       "launchTarget": "com.autonavi.minimap",
-      "summary": "输入家地址点开始导航",
+      "summary": "选择已存的家，核对路线后再导航",
       "preparation": ["手机上已安装高德地图（后续也可按团队档案换其他地图）", "允许定位权限"],
       "safetyNote": "过马路时看红绿灯，不要只低头看手机；定位不准时及时问路人。"
     },
@@ -282,7 +282,7 @@
       "targetLabel": "所在城市的官方乘车码应用",
       "launchKind": "none",
       "launchTarget": "",
-      "summary": "提前打开乘车码给司机扫",
+      "summary": "核对城市，把已开通的乘车码对准扫码器",
       "preparation": ["先确认本机开通了哪个城市的乘车码服务", "到达扫码口前先联网刷新乘车码"],
       "safetyNote": "遇到充值、免密签约或付款确认时安引会立即停下提醒，不带你点支付。"
     },

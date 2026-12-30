@@ -97,6 +97,8 @@ class GuideSessionPolicy(
     private var permissionOpen = false
     private var screenLocked = false
     private var pendingCoreSignal: CoreActionSignal? = null
+    private var pendingAt = 0L
+    private var cameraShutterSeen = false
     private var beforeSnapshot: PageSnapshot? = null
     private var beforeStepId: String? = null
     private var lastHintSpokenForStep: String? = null
@@ -194,6 +196,10 @@ class GuideSessionPolicy(
         val key = "${view.stepIndex}:${st.id}"
         if (key != lastScaffoldStepKey) {
             lastScaffoldStepKey = key
+            cameraShutterSeen = false
+            pendingCoreSignal = null
+            beforeSnapshot = null
+            beforeStepId = null
             activeRecoveryMessage = null
             missingTargetStreak = 0
             val d = scaffolding.startStep(nowMs())
@@ -309,14 +315,24 @@ class GuideSessionPolicy(
     fun onWindowPackage(pkg: String) {
         if (stopped || screenLocked || pkg.isBlank() || engine.guide == null) return
         when {
-            pkg == ownPackage -> return
+            pkg == ownPackage -> {
+                if (engine.guide?.id in PracticeApps.courses) {
+                    pendingCoreSignal = null
+                    beforeSnapshot = null
+                    hooks.onVisibility(false)
+                }
+                return
+            }
             pkg in permissionPackages -> {
+                pendingCoreSignal = null
+                beforeSnapshot = null
                 permissionOpen = true
                 hooks.onStopSpeaking()
                 overlayVisible = false
                 hooks.onVisibility(false)
             }
             pkg == GuidePrivacyPolicy.SYSTEMUI_PACKAGE -> {
+                pendingCoreSignal = null
                 // 下拉状态栏/锁屏临时窗口：收起框停讲但可随回到目标页立即恢复
                 awayFromTarget = true
                 hooks.onStopSpeaking()
@@ -332,6 +348,8 @@ class GuideSessionPolicy(
                 showOverlayAndRefresh(shouldReevaluate)
             }
             pkg in homePackages || pkg.isNotBlank() -> {
+                pendingCoreSignal = null
+                beforeSnapshot = null
                 if (!awayFromTarget || !permissionOpen) {
                     awayFromTarget = true
                     permissionOpen = false
@@ -429,6 +447,12 @@ class GuideSessionPolicy(
             ActionSignalKind.CONTENT_CHANGED -> CoreSignalKind.CONTENT_CHANGED
             ActionSignalKind.SHIELD_OUTSIDE_TOUCH -> CoreSignalKind.SHIELD_OUTSIDE_TOUCH
         }
+        // 页面刷新只要求重新采集，不是点击，也不能覆盖紧随其前的真实手势。
+        if (kind == CoreSignalKind.WINDOW_CHANGED || kind == CoreSignalKind.CONTENT_CHANGED) {
+            hooks.onRequestReevaluate(150L)
+            return
+        }
+        pendingAt = nowMs()
         val rect = engine.resolution?.targetRect
         val matched = if (kind == CoreSignalKind.SHIELD_OUTSIDE_TOUCH) {
             false
@@ -439,17 +463,18 @@ class GuideSessionPolicy(
                     signal.centerY in (r.top - tol)..(r.bottom + tol)
             }
         }
+        if (kind == CoreSignalKind.CLICK && matched == true &&
+            engine.guide?.id == "camera_photo" && engine.currentStep?.id == "take_photo" &&
+            engine.resolution?.pageMatched == true && signal.packageName == "com.oppo.camera" &&
+            !signal.passwordField) cameraShutterSeen = true
         pendingCoreSignal = CoreActionSignal(
             kind = kind, packageName = signal.packageName, windowId = signal.windowId,
-            simpleClassName = signal.simpleClassName, label = signal.label,
+            simpleClassName = signal.simpleClassName,
+            label = if (engine.guide?.id in PracticeApps.courses) "" else signal.label,
             passwordField = signal.passwordField, centerX = signal.centerX, centerY = signal.centerY,
             eventTimeMs = signal.eventTimeMs, latencyMs = signal.latencyMs, targetRectMatched = matched
         )
-        if (kind == CoreSignalKind.WINDOW_CHANGED || kind == CoreSignalKind.CONTENT_CHANGED) {
-            hooks.onRequestReevaluate(150L)
-        } else {
-            hooks.onRequestReevaluate(80L)
-        }
+        hooks.onRequestReevaluate(80L)
     }
 
     fun onPageSnapshot(snapshot: PageSnapshot, screen: ScreenRect) {
@@ -477,13 +502,33 @@ class GuideSessionPolicy(
         val step = engine.currentStep ?: return
         if (step.id != beforeStepId) {
             beforeStepId = step.id
-            beforeSnapshot = snapshot
+            beforeSnapshot = null
+            pendingCoreSignal = null
         }
         val resolution = PageStepMatcher.resolve(g.id, step, snapshot, screen)
+        if (resolution.blocked) {
+            pendingCoreSignal = null
+            beforeSnapshot = null
+            engine.onResolution(resolution)
+            return
+        }
+        if (resolution.actionHint != null && g.id in setOf("video_controls","camera_photo","calendar_remind")) {
+            cameraShutterSeen = false
+            pendingCoreSignal = null
+            beforeSnapshot = null
+            activeRecoveryMessage = null
+            engine.onResolution(resolution)
+            return
+        }
+        if (beforeSnapshot == null && resolution.pageMatched &&
+            (step.targets.isEmpty() || resolution.targetFound)) {
+            // 风险已按原始快照检查。乘车码课跨帧只保留课程固定词，不保留码值、城市或聊天内容。
+            beforeSnapshot = if (g.id == "transit_qr") TransitLabels.minimize(snapshot) else snapshot
+        }
 
         // C-18 走丢恢复：仅生成提示给用户自己操作，绝不产生点击，也不把页面文本写进历史
         val rDecision: RecoveryDecision? = if (engine.state != LessonState.PAUSED) {
-            if (!resolution.targetFound && step.action != null) missingTargetStreak++ else missingTargetStreak = 0
+            if (!resolution.targetFound && step.targets.isNotEmpty()) missingTargetStreak++ else missingTargetStreak = 0
             appendHistory(snapshot.packageName, resolution.pageMatched)
             val recDecision = recoverySession.evaluate(
                 RecoverySnapshot(
@@ -492,7 +537,7 @@ class GuideSessionPolicy(
                     targetFound = resolution.targetFound,
                     targetRect = resolution.targetRect,
                     targetSearchExhausted = missingTargetStreak >= 3,
-                    stepHasNoTarget = step.action == null,
+                    stepHasNoTarget = step.targets.isEmpty(),
                     pageUnknown = snapshot.packageName !in targetPackages,
                     regionHint = step.targets.firstOrNull()?.regionHint,
                     history = pathHistory.toList(),
@@ -521,21 +566,32 @@ class GuideSessionPolicy(
             return
         }
 
-        val obs = when (pendingCoreSignal?.kind) {
+        val sig = pendingCoreSignal?.takeIf {
+            nowMs() - pendingAt in 0..1500L && it.latencyMs in 0..1500L && !it.passwordField
+        }
+        val obs = when (sig?.kind) {
             CoreSignalKind.LONG_PRESS -> ObservedAction.LONG_CLICK
             CoreSignalKind.SCROLL -> ObservedAction.SCROLL
-            else -> ObservedAction.CLICK
+            CoreSignalKind.CLICK -> ObservedAction.CLICK
+            else -> null
         }
-        val evidence = if (pendingCoreSignal != null && pendingCoreSignal?.kind != CoreSignalKind.SHIELD_OUTSIDE_TOUCH) {
-            StepActionEvidence(obs, snapshot.packageName, resolution.targetFound)
+        val ownChoice = step.targets.isEmpty() && step.action?.type ==
+            com.stuteam.secura.recognize.usageguide.model.ActionType.INPUT_SELF && g.id in PracticeApps.courses
+        val evidence = if (obs != null && sig != null && !sig.passwordField) {
+            // 自选站点没有固定坐标，仍须同包点击且看到新的目的页。
+            StepActionEvidence(obs, sig.packageName, sig.targetRectMatched == true || ownChoice)
         } else null
         val evaluated = runCatching {
             StepOutcomeEvaluator.evaluate(step, beforeSnapshot ?: snapshot, snapshot, screen, evidence)
         }.getOrDefault(StepOutcome.WAITING)
-        val sig = pendingCoreSignal
         pendingCoreSignal = null
+        if (ownChoice && evaluated == StepOutcome.WAITING && obs == ObservedAction.CLICK &&
+            nowMs() - pendingAt in 0..1500L) {
+            pendingCoreSignal = sig
+            return
+        }
         val outcome = if (evaluated == StepOutcome.COMPLETED || evaluated == StepOutcome.BLOCKED ||
-            evaluated == StepOutcome.STOP_BEFORE_CONFIRM || sig != null
+            evaluated == StepOutcome.STOP_BEFORE_CONFIRM || evaluated == StepOutcome.WRONG_DIRECTION || sig != null
         ) evaluated else null
         val mode = step.action?.overlayTouchMode ?: OverlayTouchMode.SHIELD_OUTSIDE_HOLE
         val verdict = adjudicator.adjudicate(step, sig, resolution.targetRect, outcome, mode)
@@ -582,6 +638,9 @@ class GuideSessionPolicy(
     val canConfirmManually: Boolean
         get() = !stopped && overlayVisible && !screenLocked && !awayFromTarget && !permissionOpen &&
             engine.currentStep?.action?.overlayTouchMode == OverlayTouchMode.FREE_PRACTICE &&
+            engine.resolution?.actionHint == null &&
+            (engine.guide?.id !in PracticeApps.courses ||
+                (engine.currentStep?.id == "take_photo" && cameraShutterSeen && engine.resolution?.targetFound == true)) &&
             engine.currentStep?.id != "open_calendar" &&
             engine.state in setOf(LessonState.WAITING_ACTION, LessonState.CORRECTING)
 

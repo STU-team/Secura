@@ -14,7 +14,17 @@ data class PageNode(
     // 部件自己的包名可能和当前窗口不同，挑目标时要能排除
     val packageName: String = "",
     val resourceId: String = "",
-    val parentResourceId: String = ""
+    val parentResourceId: String = "",
+    // 仅在内存中传给跟练判定器，不写入快照 JSON。
+    val enabled: Boolean = true,
+    val checkable: Boolean = false,
+    val checked: Boolean = false,
+    val selected: Boolean = false,
+    val scrollable: Boolean = false,
+    val password: Boolean = false,
+    val rangeMin: Double? = null,
+    val rangeMax: Double? = null,
+    val rangeCurrent: Double? = null
 ) {
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -45,7 +55,8 @@ data class PageSnapshot(
     fun toJson(): JSONObject = JSONObject().apply {
         put("pkg", packageName)
         put("gameCategory", isGameCategory)
-        put("count", nodes.size)
-        put("nodes", JSONArray().apply { nodes.forEach { put(it.toJson()) } })
+        val visible = nodes.filterNot { it.password }
+        put("count", visible.size)
+        put("nodes", JSONArray().apply { visible.forEach { put(it.toJson()) } })
     }
 }

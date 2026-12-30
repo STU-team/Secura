@@ -101,6 +101,9 @@ object UsageGuideLoader {
         }
         if (success == SuccessCondition.StopBeforeConfirm) {
             require(action == null && targets.isEmpty()) { "安全截断步骤不能配置动作或高亮目标" }
+        } else if (action?.type == ActionType.VOLUME_UP) {
+            require(targets.isEmpty() && action.overlayTouchMode == OverlayTouchMode.FREE_PRACTICE &&
+                success == SuccessCondition.VolumeKeyIncreased) { "音量键只检查媒体音量变化" }
         } else if (action?.type == ActionType.INPUT_SELF) {
             require(targets.isEmpty() && action.overlayTouchMode == OverlayTouchMode.FREE_PRACTICE &&
                 success is SuccessCondition.PageMatch
@@ -123,6 +126,10 @@ object UsageGuideLoader {
             require(action?.type == ActionType.DRAG && action.targetProgress == null && targets.isNotEmpty()) {
                 "亮度和媒体音量练习需要有明确目标的相对拖动"
             }
+        }
+        require(success != SuccessCondition.VolumeKeyIncreased || action?.type == ActionType.VOLUME_UP)
+        if (success is SuccessCondition.SliderChanged) {
+            require(action?.type == ActionType.DRAG && targets.singleOrNull() == success.target)
         }
         if (success is SuccessCondition.SliderReached) {
             require(action?.type == ActionType.DRAG && (action.targetProgress ?: -1.0) >= success.minProgress) {
@@ -201,6 +208,8 @@ object UsageGuideLoader {
                 json.array("alternatives").map { item -> selector(item.objectValue("alternatives")) }
             }.orEmpty()
         )
+        "SLIDER_CHANGED" -> SuccessCondition.SliderChanged(selector(json.required("target").objectValue("success.target")))
+        "VOLUME_KEY_INCREASED" -> SuccessCondition.VolumeKeyIncreased
         "PHOTO_SAVED" -> SuccessCondition.PhotoSaved
         "MEDIA_VOLUME_INCREASED" -> SuccessCondition.MediaVolumeIncreased
         "BRIGHTNESS_INCREASED" -> SuccessCondition.BrightnessIncreased
