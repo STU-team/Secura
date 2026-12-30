@@ -16,6 +16,7 @@ import com.stuteam.secura.permission.PermissionType
 import com.stuteam.secura.access.SecuraAccessibilityService
 import com.stuteam.secura.recognize.usageguide.match.ColorOsTimeoutProfile
 import com.stuteam.secura.recognize.usageguide.match.ColorOsWirelessProfile
+import com.stuteam.secura.usageguide.GuideCategory
 import com.stuteam.secura.usageguide.GuideForm
 import com.stuteam.secura.usageguide.GuidePracticeLevel
 import com.stuteam.secura.usageguide.GuidePracticeLevelStore
@@ -51,6 +52,7 @@ class GuideDetailActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        SecuraAccessibilityService.instance?.notifyLessonHostResumed()
         if (::item.isInitialized) renderContent()
     }
 
@@ -152,6 +154,16 @@ class GuideDetailActivity : AppCompatActivity() {
             )
         }
 
+        val toolRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val btnH = (46 * resources.displayMetrics.density).toInt()
+        toolRow.addView(makeActionButton("复习卡", false) {
+            startActivity(android.content.Intent(this, ReviewCardActivity::class.java))
+        }, LinearLayout.LayoutParams(0, btnH, 1f).apply { marginEnd = (8 * resources.displayMetrics.density).toInt() })
+        toolRow.addView(makeActionButton("常用信息", false) {
+            startActivity(android.content.Intent(this, FamilyPresetActivity::class.java))
+        }, LinearLayout.LayoutParams(0, btnH, 1f))
+        content.addView(toolRow, marginLp(bottom = 12))
+
         if (item.form == GuideForm.KNOWLEDGE) {
             content.addView(
                 makeActionButton(if (mnemonicExpanded) "收起口诀" else "看防骗口诀", true) {
@@ -222,7 +234,17 @@ class GuideDetailActivity : AppCompatActivity() {
                 return
             }
         }
-        service.startUsageGuide(item.id, selectedLevel.code)
+        val useLessonEngine = (item.category == GuideCategory.HEALTH || item.category == GuideCategory.SAFETY) &&
+            item.form != GuideForm.KNOWLEDGE
+        if (useLessonEngine) {
+            val started = service.startGuidedLesson(item.id)
+            if (!started) {
+                Toast.makeText(this, "这节引导暂时打不开", Toast.LENGTH_SHORT).show()
+                return
+            }
+        } else {
+            service.startUsageGuide(item.id, selectedLevel.code)
+        }
         GuidePracticeLevelStore.save(this, item.id, selectedLevel)
         finish()
     }

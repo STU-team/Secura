@@ -80,6 +80,16 @@
             android:exported="false"
             android:label="功能引导准备" />
 
+        <activity
+            android:name=".ReviewCardActivity"
+            android:exported="false"
+            android:label="复习卡" />
+
+        <activity
+            android:name=".FamilyPresetActivity"
+            android:exported="false"
+            android:label="常用信息预置" />
+
         <service
             android:name=".voice.VoiceWakeService"
             android:exported="false"
