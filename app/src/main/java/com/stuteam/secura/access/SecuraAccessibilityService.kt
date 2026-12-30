@@ -205,6 +205,13 @@ class SecuraAccessibilityService : AccessibilityService() {
                     speaker?.speak(text)
                 }
             },
+            urgentSpeakPrompt = { text ->
+                // C-22 风险/核对清单：先停旧语音，再跳过 0.3s 延迟立即起播。
+                if (speechReady) {
+                    speaker?.interrupt()
+                    speaker?.speakImmediate(text)
+                }
+            },
             stopSpeaking = { speaker?.interrupt() },
             onClosed = { guideController = null }
         )

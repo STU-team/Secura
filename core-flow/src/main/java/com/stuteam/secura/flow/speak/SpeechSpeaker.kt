@@ -114,6 +114,24 @@ class SpeechSpeaker(
     }
 
     /**
+     * 立即播报一段文本（C-22 风险/核对清单抢占专用）。
+     *
+     * 与 [speak] 的区别：跳过 [SpeechSpeed.START_DELAY_MILLIS] 起播延迟，
+     * 入队后立刻喂给 TTS；调用前应先 [interrupt] 停掉上一条，避免旧句延迟回调抢播。
+     * @return 切出的句子数；0 表示空文本。
+     */
+    fun speakImmediate(text: String?): Int {
+        val count = queue.enqueue(text)
+        if (count == 0) return 0
+        if (!initialized || !available) {
+            onUnavailable?.invoke()
+            return count
+        }
+        speakNext()
+        return count
+    }
+
+    /**
      * 命中唤醒后的短促应答（默认「我在」）。
      * 打断队列里的旧内容直接应答；引擎不可用时走降级回调。
      * @return 应答是否入队；false 表示应答句为空或引擎不可用。
