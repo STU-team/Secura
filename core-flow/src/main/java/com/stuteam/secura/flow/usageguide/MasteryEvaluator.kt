@@ -20,7 +20,11 @@ data class StepPracticeStat(
     val completed: Boolean = true,
     val hintCount: Int = 0,
     val errorCount: Int = 0,
-    val independent: Boolean? = null
+    val independent: Boolean? = null,
+    /** C-23 本步被要求重试的次数（用户点“再试一次”/回退重讲），不影响掌握度评分。 */
+    val retryCount: Int = 0,
+    /** C-23 本步累计停留耗时（毫秒，含重试与等待），不影响掌握度评分。 */
+    val dwellMs: Long = 0L
 )
 
 enum class MasteryLevel(val label: String) {

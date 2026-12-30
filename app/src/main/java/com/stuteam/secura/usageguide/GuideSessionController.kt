@@ -128,7 +128,8 @@ class GuideSessionController(
                 }
             ),
             initialScaffoldLevel = initialScaffold,
-            clockMs = { SystemClock.uptimeMillis() }
+            clockMs = { SystemClock.uptimeMillis() },
+            funnelStore = LearningLocalStore.funnelStore(service)
         )
         policy = p
         if (!p.loadLesson(guide)) {
