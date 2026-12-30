@@ -40,7 +40,9 @@ class GuideSessionController(
     private val homePackages: Set<String>,
     private val speakPrompt: (String) -> Unit,
     private val stopSpeaking: () -> Unit,
-    private val onClosed: () -> Unit = {}
+    private val onClosed: () -> Unit = {},
+    /** C-22 风险/清单抢占播报：立即打断并跳过起播延迟；默认与普通播报同路径。 */
+    private val urgentSpeakPrompt: (String) -> Unit = speakPrompt
 ) {
     private val wm = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -106,6 +108,7 @@ class GuideSessionController(
                     if (policy?.stopped == false) applyBarVisibility(visible)
                 },
                 onSpeak = { text -> if (!text.isNullOrBlank()) speakPrompt(text) },
+                onUrgentSpeak = { text -> if (!text.isNullOrBlank()) urgentSpeakPrompt(text) },
                 onStopSpeaking = { stopSpeaking() },
                 onRequestReevaluate = { delayMs ->
                     if (policy?.stopped == false) {
@@ -125,7 +128,8 @@ class GuideSessionController(
                 }
             ),
             initialScaffoldLevel = initialScaffold,
-            clockMs = { SystemClock.uptimeMillis() }
+            clockMs = { SystemClock.uptimeMillis() },
+            funnelStore = LearningLocalStore.funnelStore(service)
         )
         policy = p
         if (!p.loadLesson(guide)) {

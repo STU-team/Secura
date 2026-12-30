@@ -2,8 +2,13 @@ package com.stuteam.secura.usageguide
 
 import com.stuteam.secura.access.ActionSignalKind
 import com.stuteam.secura.access.UserActionSignal
+import com.stuteam.secura.flow.learning.FunnelEndReason
+import com.stuteam.secura.flow.learning.FunnelStore
+import com.stuteam.secura.flow.learning.FunnelViewStateBridge
+import com.stuteam.secura.flow.learning.InMemoryFunnelStore
 import com.stuteam.secura.flow.usageguide.CoreActionSignal
 import com.stuteam.secura.flow.usageguide.CoreSignalKind
+import com.stuteam.secura.flow.usageguide.GuideSafetyScriptResolver
 import com.stuteam.secura.flow.usageguide.LessonEngine
 import com.stuteam.secura.flow.usageguide.LessonResult
 import com.stuteam.secura.flow.usageguide.LessonState
@@ -16,10 +21,13 @@ import com.stuteam.secura.flow.usageguide.RecoveryDecision
 import com.stuteam.secura.flow.usageguide.RecoveryPolicy
 import com.stuteam.secura.flow.usageguide.RecoverySession
 import com.stuteam.secura.flow.usageguide.RecoverySnapshot
+import com.stuteam.secura.flow.usageguide.RiskSpeechArbitrator
 import com.stuteam.secura.flow.usageguide.ScaffoldChangeReason
 import com.stuteam.secura.flow.usageguide.ScaffoldLevel
 import com.stuteam.secura.flow.usageguide.ScaffoldingDecision
 import com.stuteam.secura.flow.usageguide.ScaffoldingSession
+import com.stuteam.secura.flow.usageguide.SpeechSink
+import com.stuteam.secura.flow.usageguide.StepSpeechOutcome
 import com.stuteam.secura.permission.GuidePrivacyPolicy
 import com.stuteam.secura.recognize.PageSnapshot
 import com.stuteam.secura.recognize.ScreenRect
@@ -35,6 +43,8 @@ class GuideSessionHooks(
     val onRender: (LessonViewState, StepResolutionSnapshot?) -> Unit = { _, _ -> },
     val onVisibility: (Boolean) -> Unit = {},
     val onSpeak: (String) -> Unit = {},
+    /** C-22 风险/核对清单等抢占式播报：立即打断当前语音，跳过起播延迟。 */
+    val onUrgentSpeak: (String) -> Unit = {},
     val onStopSpeaking: () -> Unit = {},
     val onRequestReevaluate: (Long) -> Unit = {},
     val onReleaseOverlay: () -> Unit = {},
@@ -58,7 +68,9 @@ class GuideSessionPolicy(
     private val speakEnabled: Boolean = true,
     private val hooks: GuideSessionHooks = GuideSessionHooks(),
     private val initialScaffoldLevel: ScaffoldLevel = ScaffoldLevel.L1,
-    private val clockMs: () -> Long = { System.currentTimeMillis() }
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    /** C-23 脱敏学习漏斗持久化；默认内存实现，Controller 注入 SharedPreferences 实现。 */
+    private val funnelStore: FunnelStore = InMemoryFunnelStore()
 ) {
     var currentScreen: ScreenRect = ScreenRect(0, 0, 1080, 1920)
         private set
@@ -101,20 +113,46 @@ class GuideSessionPolicy(
     private val recoverySession = RecoverySession()
     val engine: LessonEngine = LessonEngine { view -> onViewState(view) }
 
+    /**
+     * C-22 语音互斥闸：所有步骤语音与安全播报都经此下发。
+     * 安全锁定期步骤语音被丢弃，风险/清单在同一临界区内先停旧再播新。
+     */
+    private val speechGate = RiskSpeechArbitrator(object : SpeechSink {
+        override fun stop() = hooks.onStopSpeaking()
+        override fun speakStep(text: String) = hooks.onSpeak(text)
+        override fun speakUrgent(text: String) = hooks.onUrgentSpeak(text)
+    })
+
+    /** C-23 学习漏斗：只接收状态/计数，落库内容不含页面文本与聊天。 */
+    private val funnelBridge = FunnelViewStateBridge(
+        store = funnelStore,
+        clock = clockMs
+    )
+
     private fun nowMs(): Long = clockMs()
 
     private fun onViewState(view: LessonViewState) {
         lastView = view
         if (stopped) return
+        // C-23：漏斗只消费状态机快照中的 ID/状态/错误计数；stop() 会显式补 INTERRUPTED。
+        funnelBridge.onView(view)
         syncScaffoldStep(view)
         if (view.state == LessonState.EXITED || view.state == LessonState.IDLE) {
             overlayVisible = false
+            // C-22 退出/复位时解除安全锁并停声，避免下一课被旧锁挡住。
+            speechGate.onSessionReset()
             return
         }
         if (view.state == LessonState.SAFETY_STOPPED) {
             activeRecoveryMessage = null
             overlayVisible = true
-            hooks.onStopSpeaking()
+            // C-22：同一临界区内停掉上一条步骤语音并播风险说明/HALF 核对清单；
+            // 锁定期内 tick/撤架揭示等路径的步骤语音会被仲裁器直接丢弃。
+            val safetyContent = GuideSafetyScriptResolver.resolveStop(
+                checklist = view.safetyChecklist,
+                stopStepHint = view.hintFull
+            )
+            speechGate.onSafetyStop(safetyContent)
             hooks.onVisibility(true)
             hooks.onRender(view, null)
             return
@@ -138,7 +176,13 @@ class GuideSessionPolicy(
                 val key = "${view.stepIndex}:${st.id}:${d.hintMode}"
                 if (speakEnabled && d.speakFullHint && lastHintSpokenForStep != key) {
                     lastHintSpokenForStep = key
-                    hooks.onSpeak(view.hintFull ?: view.hintShort.orEmpty())
+                    // C-22：SOS 启用步等课程级提醒走抢占播报（含步骤提示+安全提醒），其余走普通步骤语音。
+                    val advisory = GuideSafetyScriptResolver.stepAdvisory(engine.guide, view.stepIndex)
+                    if (advisory != null) {
+                        speechGate.onAdvisory(advisory)
+                    } else {
+                        speechGate.onStepSpeech(view.hintFull ?: view.hintShort.orEmpty())
+                    }
                 }
                 engine.beginWaiting()
             }
@@ -214,7 +258,10 @@ class GuideSessionPolicy(
         )
         if (speakEnabled && d.speakFullHint && d.changeReason in revealReasons) {
             engine.currentStep?.let { st ->
-                hooks.onSpeak(st.hintFull.ifBlank { st.hintShort })
+                // C-22：撤架揭示语音同样过互斥闸，安全锁定期不得补播下一步指令。
+                val outcome = speechGate.onStepSpeech(st.hintFull.ifBlank { st.hintShort })
+                // C-23：只有真正下发的撤架提示才计入漏斗 hintCount（被安全锁丢弃不计）。
+                if (outcome.outcome == StepSpeechOutcome.SPOKEN) funnelBridge.onHintSpoken()
             }
         }
     }
@@ -232,6 +279,7 @@ class GuideSessionPolicy(
     /** C-18 RESTART_FROM_STEP：只重讲当前步，不伪造中间步骤的完成记录。 */
     fun retryCurrentStep() {
         if (stopped || engine.state == LessonState.SAFETY_STOPPED) return
+        funnelBridge.onRetryRequested()
         recoverySession.reset()
         activeRecoveryMessage = null
         engine.retryCurrentStep()
@@ -510,11 +558,17 @@ class GuideSessionPolicy(
     fun stop() {
         if (stopped) return
         stopped = true
+        // C-23：先落漏斗中断记录（已到完成/安全终态时为空操作，不重复写）。
+        funnelBridge.finishActive(FunnelEndReason.INTERRUPTED)
         pendingCoreSignal = null
         beforeSnapshot = null
         beforeStepId = null
         activeRecoveryMessage = null
         lastScaffoldStepKey = null
+        // C-23：释放会话级快照/撤架决策引用，避免退出后仍持有页面状态。
+        lastScaffoldDecision = null
+        lastHintSpokenForStep = null
+        lastView = null
         hooks.onStopSpeaking()
         overlayVisible = false
         hooks.onVisibility(false)
@@ -522,6 +576,7 @@ class GuideSessionPolicy(
         scaffolding.reset(initialScaffoldLevel)
         recoverySession.reset()
         adjudicator.reset()
+        speechGate.onSessionReset()
         hooks.onReleaseOverlay()
     }
 
