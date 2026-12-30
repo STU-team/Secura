@@ -256,12 +256,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showWakePermissionHint() {
-        val micGranted = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        val hint = if (micGranted) R.string.wake_voice_need_camera else R.string.wake_voice_need_mic
-        Toast.makeText(this, hint, Toast.LENGTH_LONG).show()
+        Toast.makeText(this, R.string.wake_voice_need_mic, Toast.LENGTH_LONG).show()
     }
 
     private fun openSetting(type: PermissionType) {
@@ -301,8 +296,7 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         val WAKE_PERMISSIONS = arrayOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA
+            Manifest.permission.RECORD_AUDIO
         )
     }
 }
