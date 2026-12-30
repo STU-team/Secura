@@ -196,6 +196,14 @@ class GuideSessionController(
         val root = service.rootInActiveWindow
         val pkg = root?.packageName?.toString().orEmpty()
         if (!GuidePrivacyPolicy.shouldCollectWindow(pkg, service.packageName, p.targetPackages, p.isScreenLocked)) return
+        // 首次协议可能在窗口事件送达前出现，先检查结构，避免采集正文。
+        if (pkg == "com.coloros.calendar" && root != null &&
+            root.findAccessibilityNodeInfosByViewId("com.coloros.calendar:id/disagree").any { it.isVisibleToUser }
+        ) {
+            stop()
+            android.widget.Toast.makeText(service, "请先自行确认日历协议，再回来跟练", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         val snap = PageSnapshotCollector.collect(root, pkg).toRecognitionSnapshot()
         p.onPageSnapshot(snap, screenRect())
     }
@@ -339,7 +347,7 @@ class GuideSessionController(
             else -> view.correction ?: view.hintShort.orEmpty()
         }
         val terminal = view.blocked || view.state == LessonState.REVIEW || !view.isStepActive
-        nextBtn?.visibility = if (terminal) View.GONE else View.VISIBLE
+        nextBtn?.visibility = if (terminal || !p.canConfirmManually) View.GONE else View.VISIBLE
         prevBtn?.visibility = if (terminal || !view.canGoPrevious) View.GONE else View.VISIBLE
         lowerBtn?.visibility = if (terminal || !p.canLowerDifficulty) View.GONE else View.VISIBLE
         val lp = barParams

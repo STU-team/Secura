@@ -83,6 +83,7 @@ class GuideDetailActivity : AppCompatActivity() {
         }
 
         val targetLine = when {
+            item.id == "calendar_remind" && canResolveLaunchIntent() -> "日历：已安装"
             item.launchKind == "none" -> "${shortTargetName()}：手动打开操作"
             canResolveLaunchIntent() -> "${shortTargetName()}：已安装"
             else -> "${shortTargetName()}：本机未安装"
@@ -123,7 +124,8 @@ class GuideDetailActivity : AppCompatActivity() {
         }
 
         // 开发目录中只有简介的课仍可查看，不能靠点一次「完成」冒充跟练成功。
-        if (item.form != GuideForm.KNOWLEDGE && !UsageGuideSteps.hasSteps(item.id)) {
+        if (item.form != GuideForm.KNOWLEDGE && !UsageGuideSteps.hasSteps(item.id) &&
+            !(item.id == "calendar_remind" && count > 0 && canResolveLaunchIntent())) {
             content.addView(UsageGuideUi.text(this, getString(R.string.guide_preview), 18f, R.color.guide_ink, true),
                 marginLp(bottom = 16))
             val preview = buildTargetIntent()?.takeIf { item.form == GuideForm.FULL }
@@ -254,6 +256,10 @@ class GuideDetailActivity : AppCompatActivity() {
     private fun buildTargetIntent(): Intent? = when {
         item.id == "sys_font_size" || item.id == ColorOsTimeoutProfile.GUIDE_ID ->
             Intent(Settings.ACTION_DISPLAY_SETTINGS)
+        item.id == "calendar_remind" -> listOf(
+            "com.coloros.calendar", "com.android.calendar", "com.google.android.calendar",
+            "com.miui.calendar", "com.huawei.calendar"
+        ).firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
         item.id == "sys_wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
         item.id == "sys_bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
         item.launchKind == "package" -> {

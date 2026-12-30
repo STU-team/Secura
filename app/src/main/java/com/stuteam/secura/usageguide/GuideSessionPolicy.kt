@@ -406,6 +406,9 @@ class GuideSessionPolicy(
 
     fun onPageSnapshot(snapshot: PageSnapshot, screen: ScreenRect) {
         currentScreen = screen
+        // 启动目标应用与创建控制器有先后竞争，首个前台快照可以补回丢失的窗口事件。
+        if (!stopped && awayFromTarget && overlayVisible && !permissionOpen && !screenLocked &&
+            snapshot.packageName in targetPackages) onWindowPackage(snapshot.packageName)
         if (stopped || awayFromTarget || permissionOpen || screenLocked) return
         val g = engine.guide ?: return
         if (engine.state == LessonState.SAFETY_STOPPED || engine.state == LessonState.REVIEW ||
@@ -415,6 +418,14 @@ class GuideSessionPolicy(
         if (snapshot.packageName in permissionPackages || snapshot.packageName == ownPackage ||
             snapshot.packageName == GuidePrivacyPolicy.SYSTEMUI_PACKAGE
         ) return
+        // 首次使用协议也含“日历”标题，不能按正常日历页推进或遮住授权按钮。
+        if (g.id == "calendar_remind" && snapshot.nodes.any {
+                it.resourceId == "com.coloros.calendar:id/disagree" ||
+                    it.text.trim() in setOf("不同意", "同意并继续", "同意并使用")
+            }) {
+            stop()
+            return
+        }
         val step = engine.currentStep ?: return
         if (step.id != beforeStepId) {
             beforeStepId = step.id
@@ -450,6 +461,15 @@ class GuideSessionPolicy(
         if (engine.state == LessonState.SAFETY_STOPPED) return
         if (engine.state == LessonState.EXPLAINING) {
             refreshRender()
+            return
+        }
+
+        // 日历启动步只核对落地页，进入前后的页面条件相同，不能等待二次跳转。
+        if (g.id == "calendar_remind" && step.id == "open_calendar" &&
+            resolution.pageMatched && !resolution.blocked && engine.state == LessonState.WAITING_ACTION
+        ) {
+            pendingCoreSignal = null
+            engine.onOutcome(StepOutcome.COMPLETED)
             return
         }
 
@@ -511,8 +531,14 @@ class GuideSessionPolicy(
         hooks.onRequestReevaluate(80L)
     }
 
+    val canConfirmManually: Boolean
+        get() = !stopped && overlayVisible && !screenLocked && !awayFromTarget && !permissionOpen &&
+            engine.currentStep?.action?.overlayTouchMode == OverlayTouchMode.FREE_PRACTICE &&
+            engine.currentStep?.id != "open_calendar" &&
+            engine.state in setOf(LessonState.WAITING_ACTION, LessonState.CORRECTING)
+
     fun goNextManual() {
-        if (stopped || engine.state == LessonState.SAFETY_STOPPED) return
+        if (!canConfirmManually) return
         pendingCoreSignal = null
         beforeSnapshot = null
         beforeStepId = null
