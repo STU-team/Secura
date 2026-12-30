@@ -2,6 +2,26 @@
 
 按时间倒序，只记对使用者或协作有影响的改动。任务编号与 `docs/任务分工.md` 对应；早期的 feat、fix、docs 类提交在此归到对应任务或阶段下，提交历史本身不改写。
 
+## 未发布 2026-12-30（app 分支开发记录，标签待 M3-M4 打）
+
+### 新增
+
+- A-21 跨应用会话编排：`GuideSessionPolicy`（纯逻辑）与 `GuideSessionController` 接入 C-15 `LessonEngine`、C-16 完成裁决、B 页面匹配与 A-20 信号流，详情页健康/安全非认知课走新引擎；Home 往返暂停恢复原步、权限弹窗收起悬浮层并在关闭后重评、横竖屏更新尺寸、退出释放悬浮窗停止播报
+- C-17 三阶段撤架正式接入 A-21：替换临时 8 秒/25 秒判断，由 `ScaffoldingSession` 驱动 L1/L2/L3 提示深度、8 秒短句延迟揭示、25 秒空闲与 2 次错误自动降 L2；档位选择按用户已选偏好与完成次数推荐并回写 `GuidePracticeLevelStore`；控制条在可降档时显示“慢一点”按钮
+- C-18 走丢恢复接入 A-21：`RecoverySession` 根据页面匹配、目标定位与连续缺失次数提示用户自己返回或滑动，绝不自动点击；非法矩形不画高亮；复习卡与进度页在本机落地（A-23，复习卡暂用 `hintShort` 本机构建器兜底，待 C-21 生成器合入替换）
+- A-23 本机学习数据：记录每课完成次数、撤架阶段与最近学习时间；新增复习卡页与家庭常用信息本机预置页（一键清除进度、档位与预置）
+
+### 安全与权限（A-24）
+
+- 移除 Manifest `CAMERA` 与 `FOREGROUND_SERVICE_CAMERA`，语音唤醒前台服务类型收敛为 `microphone`，开启语音唤醒只申请 `RECORD_AUDIO`，前摄复核默认关闭；`VoiceWakeService` 改 `START_NOT_STICKY`，默认不自启后台语音监听
+- 新增纯策略 `GuidePrivacyPolicy` 统一窗口采集规则（排除权限弹窗 ColorOS/Oplus 包、`systemui` 与锁屏态）和敏感输入框规则；密码、验证码、身份证输入内容不采集，敏感框提示也不读；`UserActionSignalBridge` 对可编辑框不再读取已输入 `text`
+- 隐私说明页四段文案同步真实行为（含本机 SharedPreferences 持久化与一键清除，修正旧文案“不写入文件/前摄一秒复核”不符表述）；A-21 增加锁屏/黑屏暂停恢复广播处理
+
+### 验证与未完结说明
+
+- 本地 `:app:assembleDebug` 通过，16 项 JUnit（含 C-20 全量资源与题库校验）通过；C-17/C-18 接入、锁屏恢复与 A-24 规则纯 JVM 断言通过
+- A-21、A-23、A-24 真机验收尚未执行（adb 设备离线、微信未登录），`catalog.json` 的 9 项 contact `ready` 保持 `false`；A-26 版本 tag 与新机器构建验证留待 M3-M4
+
 ## v0.2 2026-12-17（标签待打）
 
 ### 新增
