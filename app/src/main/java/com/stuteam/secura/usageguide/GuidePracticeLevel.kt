@@ -22,6 +22,13 @@ object GuidePracticeLevelStore {
         return GuidePracticeLevel.fromCode(code)
     }
 
+    /** A-24/A-21 撤架：区分用户是否显式选过档位；未选过返回 null，交给 C-17 按完成次数推荐。 */
+    fun loadSaved(context: Context, guideId: String): GuidePracticeLevel? {
+        val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!sp.contains(KEY_PREFIX + guideId)) return null
+        return GuidePracticeLevel.fromCode(sp.getInt(KEY_PREFIX + guideId, GuidePracticeLevel.L1.code))
+    }
+
     fun save(context: Context, guideId: String, level: GuidePracticeLevel) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()

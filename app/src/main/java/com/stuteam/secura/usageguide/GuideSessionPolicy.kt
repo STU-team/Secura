@@ -10,6 +10,17 @@ import com.stuteam.secura.flow.usageguide.LessonState
 import com.stuteam.secura.flow.usageguide.LessonStepCompletionEvaluator
 import com.stuteam.secura.flow.usageguide.LessonVerdictBridge
 import com.stuteam.secura.flow.usageguide.LessonViewState
+import com.stuteam.secura.flow.usageguide.PathEntry
+import com.stuteam.secura.flow.usageguide.RecoveryAction
+import com.stuteam.secura.flow.usageguide.RecoveryDecision
+import com.stuteam.secura.flow.usageguide.RecoveryPolicy
+import com.stuteam.secura.flow.usageguide.RecoverySession
+import com.stuteam.secura.flow.usageguide.RecoverySnapshot
+import com.stuteam.secura.flow.usageguide.ScaffoldChangeReason
+import com.stuteam.secura.flow.usageguide.ScaffoldLevel
+import com.stuteam.secura.flow.usageguide.ScaffoldingDecision
+import com.stuteam.secura.flow.usageguide.ScaffoldingSession
+import com.stuteam.secura.permission.GuidePrivacyPolicy
 import com.stuteam.secura.recognize.PageSnapshot
 import com.stuteam.secura.recognize.ScreenRect
 import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
@@ -26,14 +37,18 @@ class GuideSessionHooks(
     val onSpeak: (String) -> Unit = {},
     val onStopSpeaking: () -> Unit = {},
     val onRequestReevaluate: (Long) -> Unit = {},
-    val onReleaseOverlay: () -> Unit = {}
+    val onReleaseOverlay: () -> Unit = {},
+    val onScaffoldDecision: (ScaffoldingDecision) -> Unit = {},
+    val onRecovery: (RecoveryDecision) -> Unit = {},
+    val onScaffoldLevelChanged: (ScaffoldLevel) -> Unit = {}
 )
 
 data class StepResolutionSnapshot(val targetLeft: Int, val targetTop: Int, val targetRight: Int, val targetBottom: Int)
 
 /**
- * A-21 纯逻辑编排策略：连接 C-15 LessonEngine、C-16 完成裁决与 B 页面匹配。
- * 不依赖 Android 类，Home 离开/返回、权限弹窗、上一步与退出释放均可单测。
+ * A-21 纯逻辑编排策略：连接 C-15 LessonEngine、C-16 完成裁决、C-17 撤架（ScaffoldingSession）、
+ * C-18 走丢恢复（RecoverySession）与 B 页面匹配，并处理 A-24 权限弹窗/锁屏/窗口采集规则。
+ * 不依赖 Android 类，全部场景可用注入时钟与构造参数在 JVM 直接断言。
  */
 class GuideSessionPolicy(
     private val ownPackage: String,
@@ -41,7 +56,9 @@ class GuideSessionPolicy(
     private val homePackages: Set<String> = emptySet(),
     private val permissionPackages: Set<String> = DEFAULT_PERMISSION_PACKAGES,
     private val speakEnabled: Boolean = true,
-    private val hooks: GuideSessionHooks = GuideSessionHooks()
+    private val hooks: GuideSessionHooks = GuideSessionHooks(),
+    private val initialScaffoldLevel: ScaffoldLevel = ScaffoldLevel.L1,
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
     var currentScreen: ScreenRect = ScreenRect(0, 0, 1080, 1920)
         private set
@@ -52,23 +69,50 @@ class GuideSessionPolicy(
     var overlayVisible: Boolean = false
         private set
 
+    val isScreenLocked: Boolean
+        get() = screenLocked
+
+    val recoveryMessage: String?
+        get() = activeRecoveryMessage
+
+    val currentScaffoldLevel: ScaffoldLevel
+        get() = lastScaffoldDecision?.level ?: scaffolding.level
+
+    val canLowerDifficulty: Boolean
+        get() = lastScaffoldDecision?.canLowerDifficulty == true
+
     private var awayFromTarget = true
     private var permissionOpen = false
+    private var screenLocked = false
     private var pendingCoreSignal: CoreActionSignal? = null
     private var beforeSnapshot: PageSnapshot? = null
     private var beforeStepId: String? = null
     private var lastHintSpokenForStep: String? = null
+    private var lastView: LessonViewState? = null
+    private var lastScaffoldStepKey: String? = null
+    private var lastScaffoldDecision: ScaffoldingDecision? = null
+    private var lastPersistedLevel: ScaffoldLevel = initialScaffoldLevel
+    private var activeRecoveryMessage: String? = null
+    private var missingTargetStreak = 0
+    private val pathHistory = ArrayList<PathEntry>()
 
     private val adjudicator = LessonStepCompletionEvaluator()
+    private val scaffolding = ScaffoldingSession(initialScaffoldLevel)
+    private val recoverySession = RecoverySession()
     val engine: LessonEngine = LessonEngine { view -> onViewState(view) }
 
+    private fun nowMs(): Long = clockMs()
+
     private fun onViewState(view: LessonViewState) {
+        lastView = view
         if (stopped) return
+        syncScaffoldStep(view)
         if (view.state == LessonState.EXITED || view.state == LessonState.IDLE) {
             overlayVisible = false
             return
         }
         if (view.state == LessonState.SAFETY_STOPPED) {
+            activeRecoveryMessage = null
             overlayVisible = true
             hooks.onStopSpeaking()
             hooks.onVisibility(true)
@@ -76,29 +120,59 @@ class GuideSessionPolicy(
             return
         }
         if (view.state == LessonState.REVIEW) {
+            activeRecoveryMessage = null
             overlayVisible = true
             hooks.onStopSpeaking()
             hooks.onVisibility(true)
             hooks.onRender(view, null)
             return
         }
-        if (overlayVisible && !awayFromTarget && !permissionOpen) {
-            val snap = engine.resolution?.targetRect?.let {
-                StepResolutionSnapshot(it.left, it.top, it.right, it.bottom)
-            }
-            hooks.onRender(view, snap)
+        if (overlayVisible && !awayFromTarget && !permissionOpen && !screenLocked) {
+            hooks.onRender(view, currentSnap())
         }
         if (view.state == LessonState.EXPLAINING) {
             val st = view.step
             if (st != null) {
-                val key = "${view.stepIndex}:${st.id}"
-                if (speakEnabled && lastHintSpokenForStep != key) {
+                val d = lastScaffoldDecision ?: scaffolding.decision(nowMs())
+                // 严格按 C-17 提示深度决定播报：L1 与 L2 揭示后播完整讲解，L2 前 8 秒与 L3 初始不播
+                val key = "${view.stepIndex}:${st.id}:${d.hintMode}"
+                if (speakEnabled && d.speakFullHint && lastHintSpokenForStep != key) {
                     lastHintSpokenForStep = key
                     hooks.onSpeak(view.hintFull ?: view.hintShort.orEmpty())
                 }
-                if (!speakEnabled) engine.beginWaiting()
+                engine.beginWaiting()
             }
         }
+    }
+
+    private fun syncScaffoldStep(view: LessonViewState) {
+        val st = view.step ?: return
+        val key = "${view.stepIndex}:${st.id}"
+        if (key != lastScaffoldStepKey) {
+            lastScaffoldStepKey = key
+            activeRecoveryMessage = null
+            missingTargetStreak = 0
+            val d = scaffolding.startStep(nowMs())
+            applyScaffoldDecision(d)
+        }
+    }
+
+    private fun applyScaffoldDecision(d: ScaffoldingDecision) {
+        lastScaffoldDecision = d
+        hooks.onScaffoldDecision(d)
+        if (d.level != lastPersistedLevel) {
+            lastPersistedLevel = d.level
+            hooks.onScaffoldLevelChanged(d.level)
+        }
+    }
+
+    private fun currentSnap(): StepResolutionSnapshot? {
+        if (activeRecoveryMessage != null) return null
+        if (lastScaffoldDecision?.highlightVisible == false) return null
+        val r = engine.resolution?.targetRect ?: return null
+        // C-18 铁律：空矩形或非法矩形绝不返回给渲染层画高亮
+        if (r.right <= r.left || r.bottom <= r.top) return null
+        return StepResolutionSnapshot(r.left, r.top, r.right, r.bottom)
     }
 
     fun loadLesson(guide: UsageGuide): Boolean {
@@ -111,7 +185,6 @@ class GuideSessionPolicy(
     fun startFirstStep() {
         if (stopped || engine.state != LessonState.READY) return
         engine.start()
-        if (speakEnabled) engine.beginWaiting()
         hooks.onRequestReevaluate(120L)
     }
 
@@ -119,15 +192,88 @@ class GuideSessionPolicy(
         if (!stopped && engine.state == LessonState.EXPLAINING) engine.beginWaiting()
     }
 
+    /** 定时心跳（建议 1000ms）：驱动 C-17 L2 8 秒揭示与 L3 25 秒/错误降级。 */
+    fun tick(now: Long = nowMs()) {
+        if (stopped) return
+        val d = scaffolding.tick(now)
+        applyScaffoldDecision(d)
+        if (d.autoChanged) {
+            maybeSpeakReveal(d)
+            hooks.onRequestReevaluate(0L)
+        }
+        refreshRender()
+    }
+
+    private fun maybeSpeakReveal(d: ScaffoldingDecision) {
+        val revealReasons = setOf(
+            ScaffoldChangeReason.L2_IDLE_REVEAL,
+            ScaffoldChangeReason.L3_ERROR_LIMIT,
+            ScaffoldChangeReason.L3_TIMEOUT,
+            ScaffoldChangeReason.L3_IDLE_GRACE,
+            ScaffoldChangeReason.MANUAL_LOWER
+        )
+        if (speakEnabled && d.speakFullHint && d.changeReason in revealReasons) {
+            engine.currentStep?.let { st ->
+                hooks.onSpeak(st.hintFull.ifBlank { st.hintShort })
+            }
+        }
+    }
+
+    /** 手动“慢一点/降低难度”：C-17 语义为增强辅助（L3→L2→L1）。 */
+    fun manualLowerDifficulty() {
+        if (stopped) return
+        val d = scaffolding.manualLower(nowMs())
+        applyScaffoldDecision(d)
+        maybeSpeakReveal(d)
+        refreshRender()
+        hooks.onRequestReevaluate(60L)
+    }
+
+    /** C-18 RESTART_FROM_STEP：只重讲当前步，不伪造中间步骤的完成记录。 */
+    fun retryCurrentStep() {
+        if (stopped || engine.state == LessonState.SAFETY_STOPPED) return
+        recoverySession.reset()
+        activeRecoveryMessage = null
+        engine.retryCurrentStep()
+        applyScaffoldDecision(scaffolding.startStep(nowMs()))
+        refreshRender()
+        hooks.onRequestReevaluate(80L)
+    }
+
+    /** A-24 锁屏/黑屏恢复：灭屏挂起并停讲，解锁返回时恢复原步并重评。 */
+    fun onScreenLocked(locked: Boolean) {
+        if (stopped || screenLocked == locked) return
+        screenLocked = locked
+        if (locked) {
+            hooks.onStopSpeaking()
+            overlayVisible = false
+            pauseActiveEngine()
+            hooks.onVisibility(false)
+        } else {
+            awayFromTarget = false
+            permissionOpen = false
+            resumeIfPaused()
+            showOverlayAndRefresh(true)
+        }
+    }
+
     /** 当前窗口包变化：处理 Home 往返、权限弹窗开关、返回栈临时离开 */
     fun onWindowPackage(pkg: String) {
-        if (stopped || pkg.isBlank() || engine.guide == null) return
+        if (stopped || screenLocked || pkg.isBlank() || engine.guide == null) return
         when {
             pkg == ownPackage -> return
             pkg in permissionPackages -> {
                 permissionOpen = true
                 hooks.onStopSpeaking()
                 overlayVisible = false
+                hooks.onVisibility(false)
+            }
+            pkg == GuidePrivacyPolicy.SYSTEMUI_PACKAGE -> {
+                // 下拉状态栏/锁屏临时窗口：收起框停讲但可随回到目标页立即恢复
+                awayFromTarget = true
+                hooks.onStopSpeaking()
+                overlayVisible = false
+                pauseActiveEngine()
                 hooks.onVisibility(false)
             }
             pkg in targetPackages -> {
@@ -143,20 +289,24 @@ class GuideSessionPolicy(
                     permissionOpen = false
                     hooks.onStopSpeaking()
                     overlayVisible = false
-                    if (engine.state == LessonState.EXPLAINING ||
-                        engine.state == LessonState.WAITING_ACTION ||
-                        engine.state == LessonState.CORRECTING
-                    ) {
-                        engine.pause()
-                    }
+                    pauseActiveEngine()
                     hooks.onVisibility(false)
                 }
             }
         }
     }
 
+    private fun pauseActiveEngine() {
+        if (engine.state == LessonState.EXPLAINING ||
+            engine.state == LessonState.WAITING_ACTION ||
+            engine.state == LessonState.CORRECTING
+        ) {
+            engine.pause()
+        }
+    }
+
     fun onHostAppResumed() {
-        if (stopped || engine.guide == null) return
+        if (stopped || engine.guide == null || screenLocked) return
         awayFromTarget = false
         permissionOpen = false
         resumeIfPaused()
@@ -170,14 +320,16 @@ class GuideSessionPolicy(
     private fun showOverlayAndRefresh(reevaluateNow: Boolean) {
         overlayVisible = true
         hooks.onVisibility(true)
-        val view = buildSyntheticView()
-        if (view != null) {
-            val snap = engine.resolution?.targetRect?.let {
-                StepResolutionSnapshot(it.left, it.top, it.right, it.bottom)
-            }
-            hooks.onRender(view, snap)
-        }
+        refreshRender()
         if (reevaluateNow) hooks.onRequestReevaluate(0L)
+    }
+
+    private fun refreshRender() {
+        if (stopped || awayFromTarget || permissionOpen || screenLocked) return
+        val view = lastView?.takeIf { it.step?.id == engine.currentStep?.id } ?: buildSyntheticView()
+        if (view != null && engine.state != LessonState.SAFETY_STOPPED && engine.state != LessonState.REVIEW) {
+            hooks.onRender(view, currentSnap())
+        }
     }
 
     private fun buildSyntheticView(): LessonViewState? {
@@ -196,7 +348,7 @@ class GuideSessionPolicy(
     }
 
     fun onSignal(signal: UserActionSignal) {
-        if (stopped || awayFromTarget || permissionOpen) return
+        if (stopped || awayFromTarget || permissionOpen || screenLocked) return
         if (signal.packageName.isNotBlank() && signal.packageName !in targetPackages &&
             signal.kind != ActionSignalKind.SHIELD_OUTSIDE_TOUCH
         ) return
@@ -233,24 +385,52 @@ class GuideSessionPolicy(
 
     fun onPageSnapshot(snapshot: PageSnapshot, screen: ScreenRect) {
         currentScreen = screen
-        if (stopped || awayFromTarget || permissionOpen) return
+        if (stopped || awayFromTarget || permissionOpen || screenLocked) return
         val g = engine.guide ?: return
         if (engine.state == LessonState.SAFETY_STOPPED || engine.state == LessonState.REVIEW ||
-            engine.state == LessonState.IDLE
+            engine.state == LessonState.IDLE || engine.state == LessonState.PAUSED
         ) return
-        if (snapshot.packageName in permissionPackages || snapshot.packageName == ownPackage) return
+        if (snapshot.packageName !in targetPackages) return
+        if (snapshot.packageName in permissionPackages || snapshot.packageName == ownPackage ||
+            snapshot.packageName == GuidePrivacyPolicy.SYSTEMUI_PACKAGE
+        ) return
         val step = engine.currentStep ?: return
-        if (step.beforeStepDiffers()) {
-            beforeStepId = step.id
-            beforeSnapshot = snapshot
-        } else if (beforeStepId == null) {
+        if (step.id != beforeStepId) {
             beforeStepId = step.id
             beforeSnapshot = snapshot
         }
         val resolution = PageStepMatcher.resolve(g.id, step, snapshot, screen)
+
+        // C-18 走丢恢复：仅生成提示给用户自己操作，绝不产生点击，也不把页面文本写进历史
+        val rDecision: RecoveryDecision? = if (engine.state != LessonState.PAUSED) {
+            if (!resolution.targetFound && step.action != null) missingTargetStreak++ else missingTargetStreak = 0
+            appendHistory(snapshot.packageName, resolution.pageMatched)
+            val recDecision = recoverySession.evaluate(
+                RecoverySnapshot(
+                    currentPackage = snapshot.packageName,
+                    onGuidePage = resolution.pageMatched,
+                    targetFound = resolution.targetFound,
+                    targetRect = resolution.targetRect,
+                    targetSearchExhausted = missingTargetStreak >= 3,
+                    stepHasNoTarget = step.action == null,
+                    pageUnknown = snapshot.packageName !in targetPackages,
+                    regionHint = step.targets.firstOrNull()?.regionHint,
+                    history = pathHistory.toList(),
+                    stepIndex = engine.stepIndex
+                ),
+                stepId = step.id
+            )
+            activeRecoveryMessage = if (recDecision.action == RecoveryAction.ON_TRACK) null else recDecision.message
+            hooks.onRecovery(recDecision)
+            recDecision
+        } else null
+
         engine.onResolution(resolution)
         if (engine.state == LessonState.SAFETY_STOPPED) return
-        if (engine.state == LessonState.EXPLAINING) return
+        if (engine.state == LessonState.EXPLAINING) {
+            refreshRender()
+            return
+        }
 
         val obs = when (pendingCoreSignal?.kind) {
             CoreSignalKind.LONG_PRESS -> ObservedAction.LONG_CLICK
@@ -271,35 +451,59 @@ class GuideSessionPolicy(
         val mode = step.action?.overlayTouchMode ?: OverlayTouchMode.SHIELD_OUTSIDE_HOLE
         val verdict = adjudicator.adjudicate(step, sig, resolution.targetRect, outcome, mode)
         val result = LessonVerdictBridge.apply(engine, verdict)
+        if (result is LessonResult.Advanced) {
+            scaffolding.markCorrect(nowMs())
+        } else if (result is LessonResult.Corrected) {
+            val d = scaffolding.reportWrong(nowMs())
+            applyScaffoldDecision(d)
+            if (d.autoChanged) maybeSpeakReveal(d)
+        }
         if (result is LessonResult.ReviewReached) {
             beforeSnapshot = null
             beforeStepId = null
         }
+        // 恢复提示若刚触发或解除，立刻刷新一次渲染（上一步 onRender 在裁决前发出）
+        if (rDecision != null) refreshRender()
     }
 
-    private fun com.stuteam.secura.recognize.usageguide.model.UsageGuideStep.beforeStepDiffers() = id != beforeStepId
+    private fun appendHistory(pkg: String, onPath: Boolean) {
+        if (pkg.isBlank()) return
+        val last = pathHistory.lastOrNull()
+        if (last != null && last.packageName == pkg && last.onGuidePath == onPath) return
+        pathHistory.add(
+            PathEntry(
+                packageName = pkg,
+                onGuidePath = onPath,
+                label = RecoveryPolicy.AppNames.display(pkg)
+            )
+        )
+        while (pathHistory.size > 8) pathHistory.removeAt(0)
+    }
 
     fun goPrevious() {
         if (stopped || engine.state == LessonState.SAFETY_STOPPED) return
         pendingCoreSignal = null
         beforeSnapshot = null
         beforeStepId = null
+        activeRecoveryMessage = null
         engine.goPrevious()
-        if (speakEnabled && engine.state == LessonState.EXPLAINING) engine.beginWaiting()
         hooks.onRequestReevaluate(80L)
     }
 
     fun goNextManual() {
         if (stopped || engine.state == LessonState.SAFETY_STOPPED) return
-        if (engine.state == LessonState.EXPLAINING) engine.beginWaiting()
+        pendingCoreSignal = null
+        beforeSnapshot = null
+        beforeStepId = null
+        activeRecoveryMessage = null
         engine.confirmStepDone()
-        if (speakEnabled && engine.state == LessonState.EXPLAINING) engine.beginWaiting()
         hooks.onRequestReevaluate(80L)
     }
 
     fun onConfigurationChanged(newScreen: ScreenRect) {
         currentScreen = newScreen
         if (stopped) return
+        refreshRender()
         hooks.onRequestReevaluate(60L)
     }
 
@@ -309,21 +513,19 @@ class GuideSessionPolicy(
         pendingCoreSignal = null
         beforeSnapshot = null
         beforeStepId = null
+        activeRecoveryMessage = null
+        lastScaffoldStepKey = null
         hooks.onStopSpeaking()
         overlayVisible = false
         hooks.onVisibility(false)
         engine.exit()
+        scaffolding.reset(initialScaffoldLevel)
+        recoverySession.reset()
         adjudicator.reset()
         hooks.onReleaseOverlay()
     }
 
     companion object {
-        val DEFAULT_PERMISSION_PACKAGES: Set<String> = setOf(
-            "com.android.permissioncontroller",
-            "com.android.packageinstaller",
-            "com.google.android.permissioncontroller",
-            "com.coloros.securitypermission",
-            "com.oplus.securitypermission"
-        )
+        val DEFAULT_PERMISSION_PACKAGES: Set<String> = GuidePrivacyPolicy.PERMISSION_DIALOG_PACKAGES
     }
 }
