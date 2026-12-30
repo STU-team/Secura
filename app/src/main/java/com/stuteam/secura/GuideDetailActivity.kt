@@ -16,6 +16,7 @@ import com.stuteam.secura.permission.PermissionType
 import com.stuteam.secura.access.SecuraAccessibilityService
 import com.stuteam.secura.recognize.usageguide.match.ColorOsTimeoutProfile
 import com.stuteam.secura.recognize.usageguide.match.ColorOsWirelessProfile
+import com.stuteam.secura.usageguide.PracticeApps
 import com.stuteam.secura.usageguide.GuideCategory
 import com.stuteam.secura.usageguide.GuideForm
 import com.stuteam.secura.usageguide.GuidePracticeLevel
@@ -30,9 +31,19 @@ import org.json.JSONObject
 class GuideDetailActivity : AppCompatActivity() {
 
     private lateinit var item: UsageGuideItem
+    private val practice get() = PracticeApps.courses[item.id]
+    private val manualEntry get() = practice?.manual == true
+    private var quick: com.stuteam.secura.usageguide.QuickControlsPractice? = null
+
+    override fun onStop() {
+        quick?.stop()
+        super.onStop()
+    }
+
     private var mnemonicExpanded = false
     private var selectedLevel: GuidePracticeLevel = GuidePracticeLevel.L1
     private var partnerConfirmed = false
+    private var allowFontOcr = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +64,9 @@ class GuideDetailActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         SecuraAccessibilityService.instance?.notifyLessonHostResumed()
-        if (::item.isInitialized) renderContent()
+        if (::item.isInitialized) {
+            if (quick != null) quick?.start() else renderContent()
+        }
     }
 
     private fun renderContent() {
@@ -82,7 +95,27 @@ class GuideDetailActivity : AppCompatActivity() {
             content.addView(safeCard, marginLp(bottom = 12))
         }
 
+        practice?.let { profile ->
+            content.addView(UsageGuideUi.text(this, profile.preparation, 19f, R.color.text_primary),
+                marginLp(bottom = 12))
+        }
+        if (item.id == "sys_quick_controls") {
+            val status = UsageGuideUi.text(this, "", 20f, R.color.text_primary, true)
+            content.addView(status, marginLp(bottom = 16))
+            content.addView(makeActionButton("打开声音设置", primary = true) {
+                runCatching { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }.onFailure {
+                    Toast.makeText(this, "请在设置里找声音与振动", Toast.LENGTH_LONG).show()
+                }
+            }, marginLp(bottom = 12))
+            content.addView(makeActionButton("返回选课", false) { finish() })
+            quick = com.stuteam.secura.usageguide.QuickControlsPractice(this, status).also { it.start() }
+            return
+        }
         val targetLine = when {
+            practice != null && !canResolveLaunchIntent() -> "${shortTargetName()}：未找到支持的应用"
+            manualEntry -> "最近任务：请手动打开"
+            practice != null -> "${shortTargetName()}：已安装"
+            item.id == "calendar_remind" && canResolveLaunchIntent() -> "日历：已安装"
             item.launchKind == "none" -> "${shortTargetName()}：手动打开操作"
             canResolveLaunchIntent() -> "${shortTargetName()}：已安装"
             else -> "${shortTargetName()}：本机未安装"
@@ -109,6 +142,14 @@ class GuideDetailActivity : AppCompatActivity() {
                 marginLp(top = 2, bottom = 8)
             )
         }
+        if (item.id == "wx_font_size" && android.os.Build.VERSION.SDK_INT >= 30 && canResolveLaunchIntent()) {
+            content.addView(android.widget.CheckBox(this).apply {
+                text = "这次允许在微信设置页截图找文字（仅在手机处理，不保存）"
+                textSize = 17f
+                isChecked = allowFontOcr
+                setOnCheckedChangeListener { _, checked -> allowFontOcr = checked }
+            }, marginLp(bottom = 10))
+        }
         if (item.id == "wx_answer_call") {
             content.addView(
                 prepActionLine(
@@ -123,7 +164,8 @@ class GuideDetailActivity : AppCompatActivity() {
         }
 
         // 开发目录中只有简介的课仍可查看，不能靠点一次「完成」冒充跟练成功。
-        if (item.form != GuideForm.KNOWLEDGE && !UsageGuideSteps.hasSteps(item.id)) {
+        if (item.form != GuideForm.KNOWLEDGE && !UsageGuideSteps.hasSteps(item.id) &&
+            !((item.id == "calendar_remind" || practice != null) && count > 0 && canResolveLaunchIntent())) {
             content.addView(UsageGuideUi.text(this, getString(R.string.guide_preview), 18f, R.color.guide_ink, true),
                 marginLp(bottom = 16))
             val preview = buildTargetIntent()?.takeIf { item.form == GuideForm.FULL }
@@ -147,7 +189,7 @@ class GuideDetailActivity : AppCompatActivity() {
             content.addView(UsageGuideUi.text(this, getString(R.string.guide_wireless_self), 17f, R.color.guide_ink),
                 marginLp(bottom = 12))
         }
-        if (!guideReady && buildTargetIntent() != null) {
+        if (!guideReady && canResolveLaunchIntent()) {
             content.addView(
                 UsageGuideUi.text(this, "需开启无障碍权限后开始跟练", 16f, R.color.status_pending, true),
                 marginLp(bottom = 14)
@@ -189,7 +231,7 @@ class GuideDetailActivity : AppCompatActivity() {
             return
         }
 
-        if (buildTargetIntent() != null) {
+        if (canResolveLaunchIntent()) {
             content.addView(
                 makeActionButton(if (guideReady) "开始跟练" else "去开无障碍权限", primary = true) {
                     if (guideReady) startGuidedPractice() else openPermissionSettings()
@@ -234,10 +276,10 @@ class GuideDetailActivity : AppCompatActivity() {
                 return
             }
         }
-        val useLessonEngine = (item.category == GuideCategory.HEALTH || item.category == GuideCategory.SAFETY) &&
+        val useLessonEngine = (practice != null || item.category == GuideCategory.HEALTH || item.category == GuideCategory.SAFETY) &&
             item.form != GuideForm.KNOWLEDGE
         if (useLessonEngine) {
-            val started = service.startGuidedLesson(item.id)
+            val started = service.startGuidedLesson(item.id, allowFontOcr)
             if (!started) {
                 Toast.makeText(this, "这节引导暂时打不开", Toast.LENGTH_SHORT).show()
                 return
@@ -249,11 +291,22 @@ class GuideDetailActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun canResolveLaunchIntent(): Boolean = buildTargetIntent() != null
+    private fun canResolveLaunchIntent(): Boolean {
+        if (!manualEntry) return buildTargetIntent() != null
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val launcher = packageManager.resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+        return launcher?.activityInfo?.packageName in practice!!.packages
+    }
 
     private fun buildTargetIntent(): Intent? = when {
+        manualEntry -> null
+        practice != null -> practice!!.packages.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
         item.id == "sys_font_size" || item.id == ColorOsTimeoutProfile.GUIDE_ID ->
             Intent(Settings.ACTION_DISPLAY_SETTINGS)
+        item.id == "calendar_remind" -> listOf(
+            "com.coloros.calendar", "com.android.calendar", "com.google.android.calendar",
+            "com.miui.calendar", "com.huawei.calendar"
+        ).firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
         item.id == "sys_wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
         item.id == "sys_bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
         item.launchKind == "package" -> {
@@ -267,7 +320,7 @@ class GuideDetailActivity : AppCompatActivity() {
         else -> null
     }
 
-    private fun shortTargetName(): String = when (item.id) {
+    private fun shortTargetName(): String = practice?.name ?: when (item.id) {
         "sys_background_clean" -> "最近任务"
         "transit_qr" -> "乘车码应用"
         "video_controls" -> "视频应用"

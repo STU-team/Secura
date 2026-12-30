@@ -46,6 +46,8 @@ class GuideSessionController(
 ) {
     private val wm = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
+    private val undo = ExitUndo(service)
+    private val shield = PracticeTouchShield(service, wm)
     private var policy: GuideSessionPolicy? = null
 
     private var boxView: View? = null
@@ -62,6 +64,7 @@ class GuideSessionController(
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val p = policy ?: return
+            if (undo.active) return stop()
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> p.onScreenLocked(true)
                 Intent.ACTION_USER_PRESENT -> p.onScreenLocked(false)
@@ -72,23 +75,43 @@ class GuideSessionController(
     private val density get() = service.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
 
+    private var refreshPending = false
+    private val earlyRefresh = Runnable {
+        refreshPending = false
+        if (!undo.active) evaluateNow()
+    }
+
     private val evalRunnable: Runnable = object : Runnable {
         override fun run() {
             val p = policy ?: return
             if (p.stopped) return
-            p.tick(SystemClock.uptimeMillis())
-            evaluateNow()
+            if (!undo.active) {
+                p.tick(SystemClock.uptimeMillis())
+                evaluateNow()
+            }
             if (policy?.stopped == false) {
                 handler.postDelayed(this, TICK_MS)
             }
         }
     }
 
-    fun start(guideId: String): Boolean {
+    private var ocr: com.stuteam.secura.capture.GuideOcr? = null
+
+    fun start(guideId: String, allowFontOcr: Boolean = false): Boolean {
         val guide = loadGuide(guideId) ?: return false
-        val targetPkgs = guide.steps.flatMap { it.page.packages }.toSet()
+        val sourcePkgs = guide.steps.flatMap { it.page.packages }.toSet()
+        PracticeApps.courses[guideId]?.let { if (it.packages.toSet() != sourcePkgs) return false }
+        val targetPkgs = if (guideId == "camera_photo") sourcePkgs + "com.coloros.gallery3d" else sourcePkgs
         if (targetPkgs.isEmpty()) return false
-        createOverlayViews()
+        try {
+            createOverlayViews(guideId in PracticeApps.courses)
+        } catch (_: RuntimeException) {
+            removeOverlayViews()
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= 30 && guideId == "wx_font_size" && allowFontOcr) {
+            ocr = runCatching { com.stuteam.secura.capture.GuideOcr(service) { evaluateNow() } }.getOrNull()
+        }
         ensureScreenReceiverRegistered()
         val preferred = GuidePracticeLevelStore.loadSaved(service, guideId)
             ?.let { ScaffoldLevel.entries.firstOrNull { l -> l.ordinal + 1 == it.code } }
@@ -112,12 +135,18 @@ class GuideSessionController(
                 onStopSpeaking = { stopSpeaking() },
                 onRequestReevaluate = { delayMs ->
                     if (policy?.stopped == false) {
-                        handler.removeCallbacks(evalRunnable)
-                        handler.postDelayed(evalRunnable, delayMs)
+                        // 列表持续刷新时不要无限推迟已计划的检查。
+                        if (!refreshPending) {
+                            refreshPending = true
+                            handler.postDelayed(earlyRefresh, delayMs)
+                        }
                     }
                 },
                 onReleaseOverlay = {
+                    undo.clear()
                     handler.removeCallbacksAndMessages(null)
+                    if (Build.VERSION.SDK_INT >= 30) ocr?.close()
+                    ocr = null
                     unregisterScreenReceiver()
                     removeOverlayViews()
                     onClosed()
@@ -143,7 +172,7 @@ class GuideSessionController(
     }
 
     private fun loadGuide(guideId: String): UsageGuide? = runCatching {
-        val dirs = listOf("contact", "setting", "media", "health", "safety")
+        val dirs = listOf("contact", "setting", "travel", "media", "health", "safety")
         for (dir in dirs) {
             val path = "guides/$dir/$guideId.json"
             val exists = service.assets.list("guides/$dir")?.contains("$guideId.json") == true
@@ -156,18 +185,24 @@ class GuideSessionController(
     }.getOrNull()
 
     fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (undo.active) return
         val p = policy ?: return
         if (p.stopped) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (Build.VERSION.SDK_INT >= 30) ocr?.invalidate()
+            shield.hide()
+            boxView?.visibility = View.GONE
             p.onWindowPackage(event.packageName?.toString().orEmpty())
         }
     }
 
     fun onUserActionSignal(signal: UserActionSignal) {
+        if (undo.active) return
         policy?.takeIf { !it.stopped }?.onSignal(signal)
     }
 
     fun onConfigurationChanged() {
+        if (undo.active) return
         val p = policy ?: return
         if (p.stopped) return
         barParams?.let {
@@ -180,6 +215,7 @@ class GuideSessionController(
     }
 
     fun onHostAppResumed() {
+        if (undo.active) return
         policy?.onHostAppResumed()
     }
 
@@ -192,10 +228,48 @@ class GuideSessionController(
         if (p.stopped || !p.overlayVisible || p.isScreenLocked) return
         val root = service.rootInActiveWindow
         val pkg = root?.packageName?.toString().orEmpty()
-        if (!GuidePrivacyPolicy.shouldCollectWindow(pkg, service.packageName, p.targetPackages, p.isScreenLocked)) return
-        val snap = PageSnapshotCollector.collect(root, pkg).toRecognitionSnapshot()
-        p.onPageSnapshot(snap, screenRect())
+        if (!GuidePrivacyPolicy.shouldCollectWindow(pkg, service.packageName, p.targetPackages, p.isScreenLocked)) {
+            shield.hide()
+            boxView?.visibility = View.GONE
+            return
+        }
+        // 首次协议可能在窗口事件送达前出现，先检查结构，避免采集正文。
+        if (pkg == "com.coloros.calendar" && root != null &&
+            root.findAccessibilityNodeInfosByViewId("com.coloros.calendar:id/disagree").any { it.isVisibleToUser }
+        ) {
+            stop()
+            android.widget.Toast.makeText(service, "请先自行确认日历协议，再回来跟练", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val raw = PageSnapshotCollector.collect(root, pkg).toRecognitionSnapshot()
+        // 相册只保留预览根控件，最近任务只保留清理控件，不把应用名或照片信息留在会话。
+        val captured = when (pkg) {
+            "com.coloros.gallery3d" -> raw.copy(nodes = raw.nodes.filter {
+                it.resourceId == "com.coloros.gallery3d:id/picture_root_view" || it.password
+            }.map { it.copy(text = "", desc = "") })
+            "com.oppo.launcher" -> raw.copy(nodes = raw.nodes.filter {
+                it.resourceId == "$pkg:id/clear_all_panel" || it.resourceId == "$pkg:id/btn_clear" ||
+                    it.password || it.text in setOf("已清理", "已释放", "没有最近任务", "暂无最近任务")
+            })
+            else -> raw
+        }
+        val snap = if (pkg == "com.ss.android.ugc.aweme") captured.copy(mediaVolume = readMediaVolume()) else captured
+        val screen = screenRect()
+        val step = p.engine.currentStep
+        val enriched = if (Build.VERSION.SDK_INT >= 30 && step != null && !undo.active &&
+            p.engine.state == LessonState.WAITING_ACTION) ocr?.enrich(step, snap, screen) else null
+        p.onPageSnapshot(enriched ?: snap, screen)
     }
+
+    private fun readMediaVolume() = runCatching {
+        val audio = service.getSystemService(android.media.AudioManager::class.java)
+        val stream = android.media.AudioManager.STREAM_MUSIC
+        val routes = audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+            .map { it.id }.sorted().joinToString(",")
+        com.stuteam.secura.recognize.MediaVolume(
+            audio.getStreamVolume(stream), audio.getStreamMaxVolume(stream), routes
+        )
+    }.getOrNull()
 
     private fun screenRect() = ScreenRect(
         0, 0,
@@ -225,8 +299,11 @@ class GuideSessionController(
         screenReceiverRegistered = false
     }
 
-    private fun createOverlayViews() {
+    // 窗口坐标使用物理左上角，不能按 RTL 方向反转。
+    @android.annotation.SuppressLint("RtlHardcoded")
+    private fun createOverlayViews(useShield: Boolean) {
         removeOverlayViews()
+        if (useShield) shield.attach()
         val border = GradientDrawable().apply {
             setColor(android.graphics.Color.TRANSPARENT)
             setStroke(dp(3), android.graphics.Color.parseColor("#2E7D32"))
@@ -235,7 +312,8 @@ class GuideSessionController(
         val box = View(service).apply { background = border }
         val boxLp = WindowManager.LayoutParams(
             1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.LEFT }
         wm.addView(box, boxLp)
@@ -252,9 +330,9 @@ class GuideSessionController(
             setPadding(dp(10), dp(4), dp(4), dp(4))
         }
         val hint = TextView(service).apply {
-            textSize = 15f
+            textSize = 17f
             setTextColor(android.graphics.Color.parseColor("#173D2E"))
-            maxLines = 1
+            maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, 0, dp(6), 0)
         }
@@ -277,7 +355,14 @@ class GuideSessionController(
         val lower = smallBtn("慢一点") { policy?.manualLowerDifficulty() }
         val prev = smallBtn("上一步") { policy?.goPrevious() }
         val next = smallBtn("下一步") { policy?.goNextManual() }
-        val exit = smallBtn("退出") { stop() }
+        val exit = smallBtn("退出") {
+            val current = policy
+            if (current == null || !current.suspendForUndo()) stop()
+            else {
+                shield.hide()
+                undo.offer(current.targetPackages, current::resumeFromUndo, ::stop)
+            }
+        }
         lowerBtn = lower
         prevBtn = prev
         nextBtn = next
@@ -302,7 +387,11 @@ class GuideSessionController(
 
     private fun applyBarVisibility(visible: Boolean) {
         barView?.visibility = if (visible) View.VISIBLE else View.GONE
-        if (!visible) boxView?.visibility = View.GONE
+        if (!visible) {
+            if (Build.VERSION.SDK_INT >= 30) ocr?.invalidate()
+            shield.hide()
+            boxView?.visibility = View.GONE
+        }
     }
 
     private fun renderSnapshot(
@@ -325,21 +414,31 @@ class GuideSessionController(
         hint.text = when {
             view.blocked -> (view.blockReason ?: "先停一下，别点这里").take(14)
             view.state == LessonState.REVIEW -> "练完了，点退出"
+            p.engine.resolution?.actionHint != null && p.engine.resolution?.stepId == view.step?.id ->
+                p.engine.resolution?.actionHint
             p.recoveryMessage != null -> p.recoveryMessage!!.take(24)
             else -> view.correction ?: view.hintShort.orEmpty()
         }
         val terminal = view.blocked || view.state == LessonState.REVIEW || !view.isStepActive
-        nextBtn?.visibility = if (terminal) View.GONE else View.VISIBLE
+        nextBtn?.visibility = if (terminal || !p.canConfirmManually) View.GONE else View.VISIBLE
         prevBtn?.visibility = if (terminal || !view.canGoPrevious) View.GONE else View.VISIBLE
         lowerBtn?.visibility = if (terminal || !p.canLowerDifficulty) View.GONE else View.VISIBLE
         val lp = barParams
         if (lp != null) {
-            val newY = (service.resources.displayMetrics.heightPixels - dp(110)).coerceAtLeast(0)
+            val height = service.resources.displayMetrics.heightPixels
+            val bottom = (height - dp(110)).coerceAtLeast(0)
+            val newY = if (snap != null && snap.targetBottom >= bottom - dp(16)) dp(40) else bottom
             if (lp.y != newY) {
                 lp.y = newY
                 barView?.let { runCatching { wm.updateViewLayout(it, lp) } }
             }
         }
+        val guarded = view.step?.action?.overlayTouchMode ==
+            com.stuteam.secura.recognize.usageguide.model.OverlayTouchMode.SHIELD_OUTSIDE_HOLE
+        shield.show(snap?.takeIf {
+            guarded && !terminal && p.overlayVisible && p.engine.resolution?.pageMatched == true &&
+                p.engine.resolution?.targetFound == true && p.engine.resolution?.stepId == view.step?.id
+        })
         if (terminal || !p.overlayVisible || snap == null) {
             box.visibility = View.GONE
         } else {
@@ -357,6 +456,7 @@ class GuideSessionController(
     }
 
     private fun removeOverlayViews() {
+        shield.release()
         boxView?.let { runCatching { wm.removeView(it) } }
         barView?.let { runCatching { wm.removeView(it) } }
         boxView = null

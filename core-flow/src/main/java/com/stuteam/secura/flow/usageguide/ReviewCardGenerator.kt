@@ -160,6 +160,7 @@ class ReviewCardGenerator(
         ActionType.LONG_PRESS -> "长按目标"
         ActionType.DRAG -> "拖动到目标"
         ActionType.SWIPE -> "滑动屏幕"
+        ActionType.VOLUME_UP -> "按音量加键"
         ActionType.TOGGLE -> "点一下开关"
         ActionType.INPUT_SELF -> "自己输入内容"
         null -> null

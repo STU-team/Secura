@@ -1,0 +1,17 @@
+{
+  "source": "REALME_REDACTED",
+  "review": "PENDING_SECOND_REVIEW",
+  "device": "RMX3121 / Android 11 / ColorOS 11.1",
+  "guide": "sys_background_clean",
+  "package": "com.oppo.launcher",
+  "version": "11.1.04",
+  "screen": [0,0,720,1536],
+  "requiredId": "com.oppo.launcher:id/clear_all_panel",
+  "control": {
+    "resourceId": "com.oppo.launcher:id/btn_clear",
+    "description": "清除",
+    "bounds": [220,1434,500,1512]
+  },
+  "highlightWithPadding": [208,1422,512,1524],
+  "tapPerformed": false
+}

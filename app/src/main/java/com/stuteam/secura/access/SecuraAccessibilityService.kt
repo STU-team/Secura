@@ -10,7 +10,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.stuteam.secura.R
 import com.stuteam.secura.capture.ImagePromotionRecognizer
@@ -42,8 +41,6 @@ class SecuraAccessibilityService : AccessibilityService() {
     private var usageGuideSession: UsageGuideSession? = null
     private var guideController: com.stuteam.secura.usageguide.GuideSessionController? = null
     private var actionBridge: UserActionSignalBridge? = null
-    private var volumeKey: VolumeKeyTrigger? = null
-    private var volumeBridge: VolumeKeyMediaBridge? = null
     private var recognizer: RecognitionRequester = SnapshotRecognitionRequester
     private var speaker: SpeechSpeaker? = null
     private var imageRecognizer: ImagePromotionRecognizer? = null
@@ -103,10 +100,14 @@ class SecuraAccessibilityService : AccessibilityService() {
         risk = RiskOverlayManager(this)
         fallback = FallbackOverlayManager(this)
         usageGuideSession = UsageGuideSession(this)
-        actionBridge = UserActionSignalBridge(packageName)
-        actionBridge?.onSignal = { sig -> guideController?.onUserActionSignal(sig) }
+        actionBridge = UserActionSignalBridge(packageName).also { bridge ->
+            bridge.onSignal = { signal ->
+                val controller = guideController
+                if (controller != null) controller.onUserActionSignal(signal)
+                else usageGuideSession?.onActionSignal(signal)
+            }
+        }
         UsageGuideSession.onShieldTouchSignal = { x, y, ts -> actionBridge?.onShieldTouch(x, y, ts) }
-        volumeKey = VolumeKeyTrigger(this).also { volumeBridge = VolumeKeyMediaBridge(this, it) }
         val riskSpeaker = SpeechSpeaker(this)
         speaker = riskSpeaker
         riskSpeaker.init { result ->
@@ -161,7 +162,6 @@ class SecuraAccessibilityService : AccessibilityService() {
         Log.d(TAG, "screen-changed " + current.toJson())
     }
 
-    override fun onKeyEvent(event: KeyEvent): Boolean = volumeKey?.onKeyEvent(event) ?: false
 
     override fun onInterrupt() = Unit
 
@@ -191,12 +191,14 @@ class SecuraAccessibilityService : AccessibilityService() {
     }
 
     fun startUsageGuide(guideId: String, levelCode: Int = 1) {
+        stopGuidedLesson()
         usageGuideSession?.start(guideId, levelCode)
     }
 
     /** A-21 LessonEngine 2.0 编排入口，供健康生活、安全防骗等课程使用 */
-    fun startGuidedLesson(guideId: String): Boolean {
+    fun startGuidedLesson(guideId: String, allowFontOcr: Boolean = false): Boolean {
         stopGuidedLesson()
+        usageGuideSession?.release()
         val controller = com.stuteam.secura.usageguide.GuideSessionController(
             service = this,
             homePackages = homePackages,
@@ -216,7 +218,7 @@ class SecuraAccessibilityService : AccessibilityService() {
             stopSpeaking = { speaker?.interrupt() },
             onClosed = { guideController = null }
         )
-        val ok = controller.start(guideId)
+        val ok = controller.start(guideId, allowFontOcr)
         if (ok) guideController = controller else controller.stop()
         return ok
     }
@@ -540,9 +542,6 @@ class SecuraAccessibilityService : AccessibilityService() {
         risk = null
         overlay?.release()
         overlay = null
-        volumeBridge?.release()
-        volumeBridge = null
-        volumeKey = null
         recognizer = SnapshotRecognitionRequester
         // 系统重绑时新实例可能先连上、旧实例后销毁，别把新实例的引用清掉
         if (instance === this) instance = null

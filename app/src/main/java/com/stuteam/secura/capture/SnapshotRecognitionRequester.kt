@@ -23,7 +23,10 @@ internal fun PageSnapshot.toRecognitionSnapshot() = RecognitionSnapshot(
             resourceId = node.resourceId,
             parentResourceId = node.parentResourceId,
             className = node.className,
-            packageName = node.packageName
+            packageName = node.packageName,
+            enabled = node.enabled, checkable = node.checkable, checked = node.checked,
+            selected = node.selected, scrollable = node.scrollable, password = node.password,
+            rangeMin = node.rangeMin, rangeMax = node.rangeMax, rangeCurrent = node.rangeCurrent
         )
     },
     isGameCategory

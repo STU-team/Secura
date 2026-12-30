@@ -1,0 +1,140 @@
+{
+  "id": "map_nav_home",
+  "title": "导航回家",
+  "category": "travel",
+  "wave": "P1",
+  "mode": "FULL",
+  "appProfile": "amap",
+  "targetPackage": "com.autonavi.minimap",
+  "steps": [
+    {
+      "id": "map_nav_home_route",
+      "canStartHere": true,
+      "page": {
+        "packages": [
+          "com.autonavi.minimap"
+        ],
+        "anyTexts": [
+          "路线"
+        ],
+        "forbiddenTexts": [
+          "输入终点",
+          "输入目的地",
+          "开始导航"
+        ]
+      },
+      "target": {
+        "texts": [
+          "路线"
+        ],
+        "descs": [
+          "路线"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.autonavi.minimap"
+          ],
+          "anyTexts": [
+            "输入终点",
+            "输入目的地",
+            "选择终点"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点路线，准备查回家的路",
+      "hintShort": "点路线",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "map_nav_home_home",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.autonavi.minimap"
+        ],
+        "anyTexts": [
+          "输入终点",
+          "输入目的地",
+          "选择终点"
+        ]
+      },
+      "target": {
+        "texts": [
+          "家",
+          "回家"
+        ],
+        "descs": [
+          "家",
+          "回家"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.autonavi.minimap"
+          ],
+          "anyTexts": [
+            "开始导航"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "点预先存好的家，先核对位置",
+      "hintShort": "点已存的家",
+      "onWrong": "STAY_CURRENT_STEP"
+    },
+    {
+      "id": "map_nav_home_start",
+      "canStartHere": false,
+      "page": {
+        "packages": [
+          "com.autonavi.minimap"
+        ],
+        "anyTexts": [
+          "开始导航"
+        ]
+      },
+      "target": {
+        "texts": [
+          "开始导航"
+        ],
+        "descs": [
+          "开始导航"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.autonavi.minimap"
+          ],
+          "anyTexts": [
+            "退出导航",
+            "结束导航"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "确认路线无误，停稳后点开始导航",
+      "hintShort": "核对后开始导航",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}

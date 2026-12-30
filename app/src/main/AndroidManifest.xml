@@ -12,6 +12,15 @@
         android:required="false" />
 
 <queries>
+        <package android:name="com.autonavi.minimap" />
+        <package android:name="com.ss.android.ugc.aweme" />
+        <package android:name="com.android.soundrecorder" />
+        <package android:name="com.coloros.soundrecorder" />
+        <package android:name="com.coloros.calendar" />
+        <package android:name="com.android.calendar" />
+        <package android:name="com.google.android.calendar" />
+        <package android:name="com.miui.calendar" />
+        <package android:name="com.huawei.calendar" />
         <!-- Android 11 起包可见性受限，不声明就查不到桌面，判断桌面会失效 -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

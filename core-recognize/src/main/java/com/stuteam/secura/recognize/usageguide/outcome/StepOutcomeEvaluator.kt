@@ -36,7 +36,8 @@ object StepOutcomeEvaluator {
         action: StepActionEvidence? = null,
         fontScaleAtStart: Float? = null
     ): StepOutcome {
-        if (riskReason(after) != null || riskReason(before) != null) return StepOutcome.BLOCKED
+        val transit = step.id.startsWith("transit_qr_")
+        if (riskReason(after, transit) != null || riskReason(before, transit) != null) return StepOutcome.BLOCKED
         val success = step.success
         if (success == SuccessCondition.StopBeforeConfirm) {
             return if (PageStepMatcher.matchingNodes(step.page, after, screen) != null) {
@@ -139,6 +140,24 @@ object StepOutcomeEvaluator {
                     ) return StepOutcome.WAITING
                     relativeDragOutcome(previous.level.toDouble(), current.level.toDouble())
                 }
+            }
+            is SuccessCondition.SliderChanged -> {
+                val a = beforeTarget?.node ?: return StepOutcome.WAITING
+                val b = TargetLocator.locate(listOf(success.target), afterNodes, screen)?.node
+                    ?: return StepOutcome.WAITING
+                val start = a.sliderProgress() ?: return StepOutcome.WAITING
+                val end = b.sliderProgress() ?: return StepOutcome.WAITING
+                completedIf(a.resourceId == b.resourceId && a.className == b.className &&
+                    a.parentResourceId == b.parentResourceId && a.rangeMin == b.rangeMin &&
+                    a.rangeMax == b.rangeMax && start != end)
+            }
+            SuccessCondition.VolumeKeyIncreased -> {
+                val a = before.mediaVolume ?: return StepOutcome.WAITING
+                val b = after.mediaVolume ?: return StepOutcome.WAITING
+                if (a.output.isBlank() || a.output != b.output || a.maximum <= 0 || a.maximum != b.maximum ||
+                    a.level !in 0..a.maximum || b.level !in 0..b.maximum) return StepOutcome.WAITING
+                if (a.level == a.maximum) StepOutcome.ALREADY_AT_TARGET
+                else relativeDragOutcome(a.level.toDouble(), b.level.toDouble())
             }
             SuccessCondition.PhotoSaved -> {
                 val previous = before.savedCameraPhotoCount

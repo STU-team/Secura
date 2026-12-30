@@ -1,0 +1,59 @@
+{
+  "id": "sys_background_clean",
+  "title": "清理后台应用",
+  "category": "setting",
+  "wave": "P2",
+  "mode": "FULL",
+  "appProfile": "coloros_recents",
+  "targetPackage": "com.oppo.launcher",
+  "steps": [
+    {
+      "id": "sys_background_clean_clear",
+      "canStartHere": true,
+      "page": {
+        "packages": [
+          "com.oppo.launcher"
+        ],
+        "requiredTargets": [
+          {
+            "resourceIds": [
+              "com.oppo.launcher:id/btn_clear"
+            ]
+          },
+          {
+            "resourceIds": [
+              "com.oppo.launcher:id/clear_all_panel"
+            ]
+          }
+        ]
+      },
+      "target": {
+        "resourceIds": [
+          "com.oppo.launcher:id/btn_clear"
+        ]
+      },
+      "action": {
+        "type": "TAP",
+        "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
+      },
+      "success": {
+        "type": "PAGE_MATCH",
+        "page": {
+          "packages": [
+            "com.oppo.launcher"
+          ],
+          "anyTexts": [
+            "已清理",
+            "已释放",
+            "没有最近任务",
+            "暂无最近任务"
+          ]
+        }
+      },
+      "timeoutMs": 45000,
+      "hintFull": "先保存工作，确定都不用了再点清除",
+      "hintShort": "确定不用再清除",
+      "onWrong": "STAY_CURRENT_STEP"
+    }
+  ]
+}
