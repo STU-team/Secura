@@ -10,7 +10,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.stuteam.secura.R
 import com.stuteam.secura.capture.ImagePromotionRecognizer
@@ -41,8 +40,6 @@ class SecuraAccessibilityService : AccessibilityService() {
     private var usageGuideSession: UsageGuideSession? = null
     private var guideController: com.stuteam.secura.usageguide.GuideSessionController? = null
     private var actionBridge: UserActionSignalBridge? = null
-    private var volumeKey: VolumeKeyTrigger? = null
-    private var volumeBridge: VolumeKeyMediaBridge? = null
     private var recognizer: RecognitionRequester = SnapshotRecognitionRequester
     private var speaker: SpeechSpeaker? = null
     private var imageRecognizer: ImagePromotionRecognizer? = null
@@ -110,7 +107,6 @@ class SecuraAccessibilityService : AccessibilityService() {
             }
         }
         UsageGuideSession.onShieldTouchSignal = { x, y, ts -> actionBridge?.onShieldTouch(x, y, ts) }
-        volumeKey = VolumeKeyTrigger(this).also { volumeBridge = VolumeKeyMediaBridge(this, it) }
         val riskSpeaker = SpeechSpeaker(this)
         speaker = riskSpeaker
         riskSpeaker.init { result ->
@@ -165,7 +161,6 @@ class SecuraAccessibilityService : AccessibilityService() {
         Log.d(TAG, "screen-changed " + current.toJson())
     }
 
-    override fun onKeyEvent(event: KeyEvent): Boolean = volumeKey?.onKeyEvent(event) ?: false
 
     override fun onInterrupt() = Unit
 
@@ -202,7 +197,7 @@ class SecuraAccessibilityService : AccessibilityService() {
     /** A-21 LessonEngine 2.0 编排入口，供健康生活、安全防骗等课程使用 */
     fun startGuidedLesson(guideId: String): Boolean {
         stopGuidedLesson()
-        if (usageGuideSession?.isActive == true) usageGuideSession?.release()
+        usageGuideSession?.release()
         val controller = com.stuteam.secura.usageguide.GuideSessionController(
             service = this,
             homePackages = homePackages,
@@ -530,9 +525,6 @@ class SecuraAccessibilityService : AccessibilityService() {
         risk = null
         overlay?.release()
         overlay = null
-        volumeBridge?.release()
-        volumeBridge = null
-        volumeKey = null
         recognizer = SnapshotRecognitionRequester
         // 系统重绑时新实例可能先连上、旧实例后销毁，别把新实例的引用清掉
         if (instance === this) instance = null

@@ -44,6 +44,7 @@ class GuideSessionController(
 ) {
     private val wm = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
+    private val undo = ExitUndo(service)
     private var policy: GuideSessionPolicy? = null
 
     private var boxView: View? = null
@@ -60,6 +61,7 @@ class GuideSessionController(
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val p = policy ?: return
+            if (undo.active) return stop()
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> p.onScreenLocked(true)
                 Intent.ACTION_USER_PRESENT -> p.onScreenLocked(false)
@@ -114,6 +116,7 @@ class GuideSessionController(
                     }
                 },
                 onReleaseOverlay = {
+                    undo.clear()
                     handler.removeCallbacksAndMessages(null)
                     unregisterScreenReceiver()
                     removeOverlayViews()
@@ -152,6 +155,7 @@ class GuideSessionController(
     }.getOrNull()
 
     fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (undo.active) return
         val p = policy ?: return
         if (p.stopped) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
@@ -160,10 +164,12 @@ class GuideSessionController(
     }
 
     fun onUserActionSignal(signal: UserActionSignal) {
+        if (undo.active) return
         policy?.takeIf { !it.stopped }?.onSignal(signal)
     }
 
     fun onConfigurationChanged() {
+        if (undo.active) return
         val p = policy ?: return
         if (p.stopped) return
         barParams?.let {
@@ -176,6 +182,7 @@ class GuideSessionController(
     }
 
     fun onHostAppResumed() {
+        if (undo.active) return
         policy?.onHostAppResumed()
     }
 
@@ -273,7 +280,14 @@ class GuideSessionController(
         val lower = smallBtn("慢一点") { policy?.manualLowerDifficulty() }
         val prev = smallBtn("上一步") { policy?.goPrevious() }
         val next = smallBtn("下一步") { policy?.goNextManual() }
-        val exit = smallBtn("退出") { stop() }
+        val exit = smallBtn("退出") {
+            val current = policy
+            if (current == null || !current.suspendForUndo()) stop()
+            else {
+                handler.removeCallbacks(evalRunnable)
+                undo.offer(current.targetPackages, current::resumeFromUndo, ::stop)
+            }
+        }
         lowerBtn = lower
         prevBtn = prev
         nextBtn = next

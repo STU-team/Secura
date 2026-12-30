@@ -296,6 +296,27 @@ class GuideSessionPolicy(
         }
     }
 
+    fun suspendForUndo(): Boolean {
+        if (stopped || !overlayVisible || screenLocked || awayFromTarget || permissionOpen) return false
+        overlayVisible = false
+        pauseActiveEngine()
+        if (engine.state != LessonState.PAUSED) return false
+        pendingCoreSignal = null
+        beforeSnapshot = null
+        beforeStepId = null
+        hooks.onStopSpeaking()
+        hooks.onVisibility(false)
+        return true
+    }
+
+    fun resumeFromUndo() {
+        if (stopped || screenLocked || engine.state != LessonState.PAUSED) return
+        resumeIfPaused()
+        overlayVisible = true
+        hooks.onVisibility(true)
+        hooks.onRequestReevaluate(0L)
+    }
+
     private fun pauseActiveEngine() {
         if (engine.state == LessonState.EXPLAINING ||
             engine.state == LessonState.WAITING_ACTION ||

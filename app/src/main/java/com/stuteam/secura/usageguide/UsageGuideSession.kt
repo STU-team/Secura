@@ -176,7 +176,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         stepShownAt = android.os.SystemClock.uptimeMillis()
         contactHiddenClickRect = null
         GuardController.exit()
-        if (isActive) release()
+        if (isActive || undo.active) release()
         val isWireless = ColorOsWirelessProfile.handles(guideId)
         settingsGuide = if (UsageGuideSteps.usesSettingsGuide(guideId)) {
             val path = "guides/setting/$guideId.json"
@@ -339,7 +339,34 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
     }
 
+    private val undo = ExitUndo(service)
+
+    private fun exitWithUndo() {
+        val allowed = settingsGuide?.let { setOf(it.targetPackage) }
+            ?: contactGuide?.steps?.flatMap { it.page.packages }?.toSet()
+            ?: return release()
+        if (riskOverlayView?.visibility == View.VISIBLE) return release()
+        isActive = false
+        handler.removeCallbacksAndMessages(null)
+        removeWindows()
+        pendingFrame = null
+        confirmClickedAt = null
+        contactHiddenClickRect = null
+        visibleSettingsStep = null
+        wireless = null
+        completion.reset()
+        undo.offer(allowed, resume = {
+            wireless = settingsGuide?.takeIf { ColorOsWirelessProfile.handles(it.id) }?.let(::WirelessPractice)
+            stepShownAt = SystemClock.uptimeMillis()
+            lastContactAutoAt = stepShownAt
+            isActive = true
+            ensureWindows()
+            handler.post(tickRunnable)
+        }, end = ::release)
+    }
+
     fun release() {
+        undo.clear()
         completion.reset()
         visibleSettingsStep = null
         isActive = false
@@ -553,13 +580,13 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 bar.addView(instruction, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 val back = makeBarButton("返回", false, minWidthDp = 54) { advancePrev() }
                 bar.addView(back, barButtonLp())
-                val exit = makeBarButton("退出", false, minWidthDp = 54) { release() }
+                val exit = makeBarButton("退出", false, minWidthDp = 54) { exitWithUndo() }
                 bar.addView(exit, barButtonLp())
             } else {
                 prevButton = makeBarButton("上一步", false, minWidthDp = 60, textSizeSp = 16f) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
                 nextButton = makeBarButton("下一步", true, minWidthDp = 60, textSizeSp = 16f) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
                 bar.addView(makeBarButton("再说一遍", false, minWidthDp = 70, textSizeSp = 15f) { repeatCurrentHint() }, barButtonLp())
-                bar.addView(makeBarButton("退出", false, minWidthDp = 56, textSizeSp = 16f) { release() }, barButtonLp())
+                bar.addView(makeBarButton("退出", false, minWidthDp = 56, textSizeSp = 16f) { exitWithUndo() }, barButtonLp())
             }
             val lp = WindowManager.LayoutParams(
                 if (settingsGuide != null) service.resources.displayMetrics.widthPixels - dp(16)
