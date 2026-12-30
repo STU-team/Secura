@@ -20,6 +20,7 @@ import com.stuteam.secura.capture.SnapshotRecognitionRequester
 import com.stuteam.secura.capture.PageSnapshot
 import com.stuteam.secura.capture.toRecognitionSnapshot
 import com.stuteam.secura.flow.GuideState
+import com.stuteam.secura.flow.learning.FunnelPrivacy
 import com.stuteam.secura.flow.speak.SpeechSpeaker
 import com.stuteam.secura.recognize.RecognitionResult
 import com.stuteam.secura.recognize.SceneType
@@ -207,6 +208,13 @@ class SecuraAccessibilityService : AccessibilityService() {
                     speaker?.speak(text)
                 }
             },
+            urgentSpeakPrompt = { text ->
+                // C-22 风险/核对清单：先停旧语音，再跳过 0.3s 延迟立即起播。
+                if (speechReady) {
+                    speaker?.interrupt()
+                    speaker?.speakImmediate(text)
+                }
+            },
             stopSpeaking = { speaker?.interrupt() },
             onClosed = { guideController = null }
         )
@@ -216,6 +224,13 @@ class SecuraAccessibilityService : AccessibilityService() {
     }
 
     fun stopGuidedLesson() {
+        // C-23：退出引导先作废在途 OCR 识别并清空结果引用，再停会话，避免临时截图/OCR 缓存残留。
+        com.stuteam.secura.flow.learning.SessionCleaner(
+            listOf(object : com.stuteam.secura.flow.learning.TransientCache {
+                override val name = "ocr-image-result"
+                override fun clear() = clearImageRecognition()
+            })
+        ).cleanup()
         guideController?.stop()
         guideController = null
     }
@@ -447,7 +462,8 @@ class SecuraAccessibilityService : AccessibilityService() {
                             imageResult = null
                             imageMisses = 0
                         }
-                        Log.d(TAG, "image recognition: " + RecognitionResultJson.of(detected))
+                        // C-23：识别结果可能含页面文本/号码，logcat 输出前先掩码。
+                        Log.d(TAG, "image recognition: " + FunnelPrivacy.redact(RecognitionResultJson.of(detected).toString()))
                     } else {
                         if (imageResult != null) clearAdTracking()
                         imageResult = null
@@ -460,7 +476,8 @@ class SecuraAccessibilityService : AccessibilityService() {
         }, if (hideGuide) IMAGE_CAPTURE_DELAY_MS else 0L)
     }
 
-    private fun clearImageRecognition() {
+    /** C-23：退出引导/服务释放时清空 OCR 结果与在途代次；位图本身在识别回调中已 recycle。 */
+    internal fun clearImageRecognition() {
         imageGeneration++
         imageResult = null
         imageMisses = 0

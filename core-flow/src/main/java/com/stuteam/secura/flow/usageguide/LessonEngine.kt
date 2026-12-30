@@ -21,6 +21,7 @@ import com.stuteam.secura.recognize.usageguide.outcome.StepOutcome
  * 兼容：本类为新增引擎，旧 [com.stuteam.secura.flow.GuideStateMachine] 保持不变。
  */
 class LessonEngine(
+    private val safetyScripts: GuideSafetyScriptResolver = GuideSafetyScriptResolver,
     private val listener: (LessonViewState) -> Unit = {}
 ) {
     var state: LessonState = LessonState.IDLE
@@ -130,7 +131,7 @@ class LessonEngine(
         StepOutcome.BLOCKED ->
             enterSafety(resolution?.blockReason, emptyList())
         StepOutcome.STOP_BEFORE_CONFIRM ->
-            enterSafety(null, DEFAULT_SAFETY_CHECKLIST)
+            enterSafety(null, safetyScripts.checklistFor(guide))
         StepOutcome.ALREADY_AT_TARGET -> {
             // 目标已是达成状态（如字体本来就够大）：不增加错误，停留并提示用户确认。
             correction = "这一步已经是目标状态"
