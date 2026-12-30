@@ -48,9 +48,16 @@ class UserActionSignalBridge(private val ownPackage: String) {
             }
             if (src.className != null) cls = src.className.toString()
             password = src.isPassword
+            val editable = src.isEditable
+            val sensitive = com.stuteam.secura.permission.GuidePrivacyPolicy.isSensitiveInput(
+                src.isPassword, editable, cls, src.viewIdResourceName.orEmpty(),
+                src.hintText?.toString().orEmpty()
+            )
+            password = password || sensitive
             if (!password) {
-                text = src.text?.toString().orEmpty()
-                desc = src.contentDescription?.toString().orEmpty()
+                // A-24：普通可编辑输入框也不读取 src.text（可能是验证码或身份证号），只取非敏感描述
+                text = if (editable) "" else src.text?.toString().orEmpty()
+                desc = if (editable) "" else src.contentDescription?.toString().orEmpty()
             }
         }
         val now = SystemClock.uptimeMillis()
