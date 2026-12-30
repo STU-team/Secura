@@ -27,4 +27,6 @@ dependencies {
     implementation(project(":core-recognize"))
 
     testImplementation("junit:junit:4.13.2")
+    // 仅测试期解析 guide_phrases.json 与引导 JSON 资源；主代码 Android 层用内置 org.json
+    testImplementation("com.google.code.gson:gson:2.10.1")
 }
