@@ -408,6 +408,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun finishGuide() {
+        val finishedId = settingsGuide?.id ?: contactGuide?.id
+        if (finishedId != null) {
+            LearningLocalStore.progressStore(service).recordCompletion(
+                finishedId, GuidePracticeLevelStore.load(service, finishedId).code
+            )
+        }
         release()
         val home = Intent(service, MainActivity::class.java).addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP

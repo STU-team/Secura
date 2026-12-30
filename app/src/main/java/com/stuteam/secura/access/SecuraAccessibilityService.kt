@@ -39,6 +39,7 @@ class SecuraAccessibilityService : AccessibilityService() {
     private var risk: RiskOverlayManager? = null
     private var fallback: FallbackOverlayManager? = null
     private var usageGuideSession: UsageGuideSession? = null
+    private var guideController: com.stuteam.secura.usageguide.GuideSessionController? = null
     private var actionBridge: UserActionSignalBridge? = null
     private var volumeKey: VolumeKeyTrigger? = null
     private var volumeBridge: VolumeKeyMediaBridge? = null
@@ -102,6 +103,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         fallback = FallbackOverlayManager(this)
         usageGuideSession = UsageGuideSession(this)
         actionBridge = UserActionSignalBridge(packageName)
+        actionBridge?.onSignal = { sig -> guideController?.onUserActionSignal(sig) }
         UsageGuideSession.onShieldTouchSignal = { x, y, ts -> actionBridge?.onShieldTouch(x, y, ts) }
         volumeKey = VolumeKeyTrigger(this).also { volumeBridge = VolumeKeyMediaBridge(this, it) }
         val riskSpeaker = SpeechSpeaker(this)
@@ -119,6 +121,7 @@ class SecuraAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val info = event ?: return
         actionBridge?.onAccessibilityEvent(info)
+        guideController?.onAccessibilityEvent(info)
         val session = usageGuideSession
         session?.onAccessibilityEvent(info)
         if (session?.isActive == true) return
@@ -153,6 +156,7 @@ class SecuraAccessibilityService : AccessibilityService() {
         val current = ScreenEnvironmentReader.read(this)
         screen = current
         overlay?.updateScreen(current)
+        guideController?.onConfigurationChanged()
         Log.d(TAG, "screen-changed " + current.toJson())
     }
 
@@ -187,6 +191,35 @@ class SecuraAccessibilityService : AccessibilityService() {
 
     fun startUsageGuide(guideId: String, levelCode: Int = 1) {
         usageGuideSession?.start(guideId, levelCode)
+    }
+
+    /** A-21 LessonEngine 2.0 编排入口，供健康生活、安全防骗等课程使用 */
+    fun startGuidedLesson(guideId: String): Boolean {
+        stopGuidedLesson()
+        val controller = com.stuteam.secura.usageguide.GuideSessionController(
+            service = this,
+            homePackages = homePackages,
+            speakPrompt = { text ->
+                if (speechReady) {
+                    speaker?.interrupt()
+                    speaker?.speak(text)
+                }
+            },
+            stopSpeaking = { speaker?.interrupt() },
+            onClosed = { guideController = null }
+        )
+        val ok = controller.start(guideId)
+        if (ok) guideController = controller else controller.stop()
+        return ok
+    }
+
+    fun stopGuidedLesson() {
+        guideController?.stop()
+        guideController = null
+    }
+
+    fun notifyLessonHostResumed() {
+        guideController?.onHostAppResumed()
     }
 
     /** 识别层接入前的风险态自检入口 */
@@ -464,7 +497,10 @@ class SecuraAccessibilityService : AccessibilityService() {
     }
 
     private fun release() {
+        guideController?.stop()
+        guideController = null
         UsageGuideSession.onShieldTouchSignal = null
+        actionBridge?.onSignal = null
         actionBridge?.clear()
         actionBridge = null
         usageGuideSession?.release()

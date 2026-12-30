@@ -17,7 +17,7 @@ import com.stuteam.secura.R
 import com.stuteam.secura.guard.GuardController
 
 /**
- * 语音唤醒：常驻前台服务，麦克风听「安引」，命中后短开前摄复核，两项都对上才唤起引导。
+ * 语音唤醒：默认关闭，仅用户手动开启后前台监听唤醒词；前摄复核默认关闭不启动。
  * 关掉这个服务，麦克风与前摄都不会再启动。
  */
 class VoiceWakeService : Service() {
@@ -41,9 +41,9 @@ class VoiceWakeService : Service() {
         }
         if (intent?.action == ACTION_TRIGGER) {
             triggerGuide()
-            return START_STICKY
+            return START_NOT_STICKY
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun triggerGuide() {

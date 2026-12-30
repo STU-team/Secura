@@ -22,7 +22,7 @@ object PageSnapshotCollector {
 
         val nodes = mutableListOf<PageNode>()
         val structuralNodes = mutableListOf<PageNode>()
-        walk(root, 0, false, nodes, structuralNodes, MAX_VISITED_NODES, 0, "")
+        walk(root, 0, false, nodes, structuralNodes, MAX_VISITED_NODES, 0, "", false)
         return PageSnapshot(packageName, nodes + structuralNodes, isGameCategory)
     }
 
@@ -34,7 +34,8 @@ object PageSnapshotCollector {
         structuralNodes: MutableList<PageNode>,
         remaining: Int,
         offsetY: Int,
-        parentResourceId: String
+        parentResourceId: String,
+        maskedParent: Boolean
     ): Int {
         if (depth > MAX_DEPTH || remaining <= 0 ||
             (out.size >= MAX_TEXT_NODES && structuralNodes.size >= MAX_STRUCTURAL_NODES)
@@ -43,12 +44,19 @@ object PageSnapshotCollector {
 
         val isPassword = node.isPassword
         val isEditable = node.isEditable
-        val text = if (!isPassword && !isEditable) node.text?.toString().orEmpty() else ""
-        val desc = when {
-            isPassword -> ""
-            isEditable -> node.hintText?.toString().orEmpty()
-            else -> node.contentDescription?.toString().orEmpty()
-        }
+        val sensitiveInput = com.stuteam.secura.permission.GuidePrivacyPolicy.isSensitiveInput(
+            isPassword, isEditable, node.className?.toString().orEmpty(),
+            node.viewIdResourceName.orEmpty(), node.hintText?.toString().orEmpty()
+        )
+        val masked = maskedParent || sensitiveInput
+        val clean = com.stuteam.secura.permission.GuidePrivacyPolicy.sanitizeInputText(
+            isPassword, isEditable,
+            if (masked || isEditable) null else node.text?.toString(),
+            if (masked) null else node.hintText?.toString(),
+            if (masked || isEditable) null else node.contentDescription?.toString()
+        )
+        val text = if (masked || isEditable) "" else clean.first
+        val desc = if (masked) "" else clean.second
         // 整行条目常常只有外层可点、文字在子节点上，把父层的可点状态带下来
         val clickableHere = insideClickable || node.isClickable
 
@@ -61,7 +69,7 @@ object PageSnapshotCollector {
         val hasStructuralControl = node.isVisibleToUser && !isEditable &&
             ((node.isClickable && resourceId.isNotEmpty()) || isSurface)
         val destination = when {
-            isPassword -> null
+            masked -> null
             hasText && out.size < MAX_TEXT_NODES -> out
             hasStructuralControl && structuralNodes.size < MAX_STRUCTURAL_NODES -> structuralNodes
             else -> null
@@ -87,7 +95,7 @@ object PageSnapshotCollector {
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
             val childOffset = offsetY + webViewOffsetY(node, child)
-            budget = walk(child, depth + 1, clickableHere, out, structuralNodes, budget, childOffset, resourceId)
+            budget = walk(child, depth + 1, clickableHere, out, structuralNodes, budget, childOffset, resourceId, masked)
             if (budget <= 0 ||
                 (out.size >= MAX_TEXT_NODES && structuralNodes.size >= MAX_STRUCTURAL_NODES)
             ) break

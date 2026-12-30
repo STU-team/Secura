@@ -36,7 +36,7 @@
     <string name="wake_voice_listening">正在听</string>
     <string name="wake_voice_off">已关掉</string>
     <string name="wake_voice_need_mic">先允许麦克风，才能听到你喊小安小安</string>
-    <string name="wake_voice_need_camera">先允许前摄，才能在听到之后看你有没有在说</string>
+    <string name="wake_voice_need_camera">前摄复核默认关闭，开启语音唤醒只需允许麦克风</string>
     <string name="wake_voice_failed">语音唤醒没能启动，请重试一次</string>
     <string name="wake_debug_hit">调试：模拟喊到 小安小安</string>
     <string name="wake_channel_name">语音唤醒</string>
@@ -73,13 +73,13 @@
     <string name="privacy_title">隐私说明</string>
     <string name="privacy_subtitle">读什么，不读什么</string>
     <string name="privacy_read_title">会读的</string>
-    <string name="privacy_read_body">当前屏幕上的文字与按钮位置，用来判断这是哪一类页面；护航中控件信息不足时，在本机内存中处理屏幕图像，完成后立即释放；当前应用的包名；屏幕尺寸、状态栏与导航栏高度，用来把高亮画在正确的位置。语音唤醒开着时，麦克风只用来听有没有喊 小安小安；听到之后前摄开一秒钟，只看有没有人脸、嘴部有没有动。</string>
+    <string name="privacy_read_body">引导时读取当前应用的包名、屏幕上的按钮文字与位置，用来找到下一步该点哪里；系统权限弹窗、状态栏和锁屏时不读取。只有你手动开启语音唤醒时，麦克风才用来听有没有喊小安小安。</string>
     <string name="privacy_not_read_title">不读的</string>
-    <string name="privacy_not_read_body">密码与验证码输入框里的内容，采集时会直接跳过；聊天记录、相册、通讯录；位置。麦克风不录音存档，前摄不拍照存图，看清有没有人之后就关掉。</string>
+    <string name="privacy_not_read_body">密码、验证码、身份证等输入框里已输入的内容一律不读，密码框连提示也不读。不读相册、通讯录，不采集位置。前摄复核默认关闭，不开摄像头；麦克风不录音保存。</string>
     <string name="privacy_local_title">怎么处理</string>
-    <string name="privacy_local_body">屏幕信息只在手机内存里处理，不上传服务器，不写入文件，退出引导后不保留。</string>
+    <string name="privacy_local_body">屏幕内容只在手机内存里临时处理，不上传服务器。学习进度、练习档位和你主动填写的常用信息只存在这台手机里，可在常用信息页一键清除。</string>
     <string name="privacy_close_title">怎么关掉</string>
-    <string name="privacy_close_body">系统设置里进入无障碍，关闭 Secura 即可停止读取；语音唤醒关掉后麦克风与前摄都不会再启动。</string>
+    <string name="privacy_close_body">在系统无障碍设置里关闭安引，就停止读取屏幕和跟练；语音唤醒默认关闭，在首页开关关掉后麦克风立即停止。</string>
     <string name="privacy_back">返回</string>
     <string name="privacy_entry">隐私说明</string>
     <string name="nav_home">首页</string>
