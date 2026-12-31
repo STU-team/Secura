@@ -97,6 +97,7 @@ class GuideSessionController(
         }
     }
 
+    private var fontTrack: ScreenRect? = null
     private var tabs: com.stuteam.secura.capture.WechatTabReader? = null
     private var ocr: com.stuteam.secura.capture.GuideOcr? = null
 
@@ -291,6 +292,7 @@ class GuideSessionController(
         }
         val snap = if (pkg == "com.ss.android.ugc.aweme") captured.copy(mediaVolume = readMediaVolume()) else captured
         val step = p.engine.currentStep
+        fontTrack = null
         val screen = if (Build.VERSION.SDK_INT >= 30 && pkg == "com.tencent.mm") {
             val bounds = wm.currentWindowMetrics.bounds
             ScreenRect(0, 0, bounds.width(), bounds.height())
@@ -301,6 +303,7 @@ class GuideSessionController(
             WechatTabs.needsFallback(snap.nodes, screen)) {
             val found = tabs?.read(step.id, screen.right, screen.bottom).orEmpty()
             if (found.isNotEmpty()) {
+                fontTrack = found.singleOrNull { it.className == "android.widget.SeekBar" }?.bounds
                 p.onPageSnapshot(snap.copy(nodes = found), screen)
                 return
             }
@@ -487,6 +490,7 @@ class GuideSessionController(
             view.state == LessonState.REVIEW -> "练完了，点退出"
             p.engine.resolution?.actionHint != null && p.engine.resolution?.stepId == view.step?.id ->
                 p.engine.resolution?.actionHint
+            p.confirmWechatSave -> "刚才点了完成吗？"
             p.recoveryMessage != null -> p.recoveryMessage!!.take(24)
             else -> view.correction ?: view.hintShort.orEmpty()
         }
@@ -498,14 +502,18 @@ class GuideSessionController(
             }
         }
         val terminal = view.blocked || view.state == LessonState.REVIEW || !view.isStepActive
+        nextBtn?.text = if (p.confirmWechatSave) "点了" else "下一步"
+        prevBtn?.text = if (p.confirmWechatSave) "重调" else "上一步"
         nextBtn?.visibility = if (terminal || !p.canConfirmManually) View.GONE else View.VISIBLE
         prevBtn?.visibility = if (terminal || !view.canGoPrevious) View.GONE else View.VISIBLE
-        lowerBtn?.visibility = if (terminal || !p.canLowerDifficulty) View.GONE else View.VISIBLE
+        lowerBtn?.visibility = if (terminal || p.confirmWechatSave || !p.canLowerDifficulty) View.GONE else View.VISIBLE
         val lp = barParams
         if (lp != null) {
             val height = service.resources.displayMetrics.heightPixels
             val bottom = (height - dp(110)).coerceAtLeast(0)
-            val newY = if (snap != null && snap.targetBottom >= bottom - dp(16)) dp(40) else bottom
+            val newY = if (view.step?.id in setOf("wx_font_size_font", "wx_font_size_adjust", "wx_font_size_save") &&
+                (fontTrack != null || snap == null)) height / 3
+            else if (snap != null && snap.targetBottom >= bottom - dp(16)) dp(40) else bottom
             if (lp.y != newY) {
                 lp.y = newY
                 barView?.let { runCatching { wm.updateViewLayout(it, lp) } }
@@ -518,7 +526,7 @@ class GuideSessionController(
         shield.show(snap?.takeIf {
             guarded && !terminal && p.overlayVisible && p.engine.resolution?.pageMatched == true &&
                 p.engine.resolution?.targetFound == true && p.engine.resolution?.stepId == view.step?.id
-        })
+        }, fontTrack?.takeIf { view.step?.id == "wx_font_size_save" })
         if (terminal || !p.overlayVisible || snap == null || p.engine.resolution?.stepId != view.step?.id) {
             box.visibility = View.GONE
         } else {

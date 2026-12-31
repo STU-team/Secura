@@ -6,7 +6,7 @@ import com.stuteam.secura.recognize.ScreenRect
 /** 只接受四个同排、顺序和间距都符合微信底栏的文字。 */
 internal object WechatTabs {
     val labels = listOf("微信", "通讯录", "发现", "我")
-    val steps = setOf("open_contacts", "wx_font_size_me", "wx_font_size_settings", "wx_font_size_general", "wx_font_size_font", "transit_qr_discover")
+    val steps = setOf("open_contacts", "wx_font_size_me", "wx_font_size_settings", "wx_font_size_general", "wx_font_size_font", "wx_font_size_adjust", "wx_font_size_save", "transit_qr_discover")
     enum class Menu(val title: String, val target: String, val anchors: Set<String>) {
         NEW_SETTINGS("设置", "界面与显示", setOf("个人信息与权限", "朋友权限", "聊天", "通知", "个人资料")),
         DISPLAY("界面与显示", "字体大小", setOf("深色模式", "多语言", "语言", "聊天背景", "显示大小", "横屏模式", "开启横屏模式", "字体样式")),

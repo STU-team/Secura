@@ -20,7 +20,7 @@ internal class PracticeTouchShield(
     fun attach() {
         if (blocks.isNotEmpty()) return
         try {
-            repeat(4) {
+            repeat(5) {
                 val view = View(service).apply {
                     setBackgroundColor(android.graphics.Color.parseColor("#991C221E"))
                     isClickable = true
@@ -47,14 +47,21 @@ internal class PracticeTouchShield(
         }
     }
 
-    fun show(target: StepResolutionSnapshot?) {
+    fun show(target: StepResolutionSnapshot?, track: com.stuteam.secura.recognize.ScreenRect? = null) {
         if (target == null || blocks.isEmpty()) return hide()
         val dm = service.resources.displayMetrics
         val area = if (android.os.Build.VERSION.SDK_INT >= 30) manager.currentWindowMetrics.bounds
             else Rect(0, 0, dm.widthPixels, dm.heightPixels)
         val hole = Rect(target.targetLeft,target.targetTop,target.targetRight,target.targetBottom)
         if (!hole.intersect(area) || hole.isEmpty) return hide()
-        val pieces = GuideTouchRegions.split(area,hole)
+        val pieces = GuideTouchRegions.split(area, hole).toMutableList()
+        // 字号已调整后，保留底部滑块的触摸通道，只分割「完成」下方的遮罩。
+        val below = pieces[1]
+        if (track != null && track.left <= area.left && track.right >= area.right &&
+            track.top > below.top && track.bottom in (track.top + 1)..below.bottom) {
+            pieces.add(Rect(area.left, track.bottom, area.right, below.bottom))
+            below.bottom = track.top
+        } else pieces.add(Rect())
         for ((index, block) in blocks.withIndex()) {
             val (v,lp) = block
             val r = pieces[index]

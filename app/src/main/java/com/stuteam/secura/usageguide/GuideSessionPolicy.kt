@@ -99,6 +99,11 @@ class GuideSessionPolicy(
     private var pendingCoreSignal: CoreActionSignal? = null
     private var pendingAt = 0L
     private var cameraShutterSeen = false
+    private var fontReturned = false
+    val confirmWechatSave: Boolean
+        get() = fontReturned && !stopped && overlayVisible && !screenLocked && !awayFromTarget &&
+            !permissionOpen && engine.currentStep?.id == "wx_font_size_save" &&
+            engine.state in setOf(LessonState.WAITING_ACTION, LessonState.CORRECTING)
     private var beforeSnapshot: PageSnapshot? = null
     private var beforeStepId: String? = null
     private var lastHintSpokenForStep: String? = null
@@ -313,6 +318,7 @@ class GuideSessionPolicy(
 
     /** 当前窗口包变化：处理 Home 往返、权限弹窗开关、返回栈临时离开 */
     fun onWindowPackage(pkg: String) {
+        fontReturned = false
         if (stopped || screenLocked || pkg.isBlank() || engine.guide == null) return
         when {
             pkg == ownPackage -> {
@@ -509,6 +515,9 @@ class GuideSessionPolicy(
             pendingCoreSignal = null
         }
         val resolution = PageStepMatcher.resolve(g.id, step, snapshot, screen)
+        // 零节点微信不一定回传点击。只有确实从编辑页回到显示菜单，才询问本人是否点了完成。
+        fontReturned = !resolution.blocked &&
+            StepOutcomeEvaluator.returnedFromWechatEditor(step, beforeSnapshot, snapshot, screen)
         if (!resolution.blocked && step.id == "transit_qr_discover" &&
             snapshot.nodes.any { it.selected && it.text == "发现" } &&
             snapshot.nodes.none { it.text == "小程序" }
@@ -527,10 +536,12 @@ class GuideSessionPolicy(
             }
         ) {
             activeRecoveryMessage = "微信页面暂时读不到，请返回后重试"
-            pendingCoreSignal = null
+            if (step.id != "wx_font_size_save" || nowMs() - pendingAt !in 0..1500L ||
+                pendingCoreSignal?.targetRectMatched != true) pendingCoreSignal = null
             // OCR 异步等候时只保留已验证的固定菜单数据，避免丢掉上一步依据。
             if (g.id != "wx_font_size" || beforeSnapshot?.nodes?.any {
-                    it.text !in setOf("微信","通讯录","发现","我","收藏","朋友圈","表情","设置","通用","界面与显示","字体大小") ||
+                    it.password || (it.text !in setOf("微信","通讯录","发现","我","收藏","朋友圈","表情","设置","通用","界面与显示","字体大小","完成") &&
+                        !(it.text.isEmpty() && it.className == "android.widget.SeekBar")) ||
                         it.desc.isNotEmpty()
                 } == true) beforeSnapshot = null
             engine.onResolution(resolution.copy(targetFound = false, targetRect = null))
@@ -624,7 +635,8 @@ class GuideSessionPolicy(
             StepOutcomeEvaluator.evaluate(step, beforeSnapshot ?: snapshot, snapshot, screen, evidence)
         }.getOrDefault(StepOutcome.WAITING)
         pendingCoreSignal = null
-        if (ownChoice && evaluated == StepOutcome.WAITING && obs == ObservedAction.CLICK &&
+        if ((ownChoice || (step.id == "wx_font_size_save" && evidence?.targetMatched == true)) &&
+            evaluated == StepOutcome.WAITING && obs == ObservedAction.CLICK &&
             nowMs() - pendingAt in 0..1500L) {
             pendingCoreSignal = sig
             return
@@ -666,16 +678,19 @@ class GuideSessionPolicy(
 
     fun goPrevious() {
         if (stopped || engine.state == LessonState.SAFETY_STOPPED) return
+        val reopenFont = confirmWechatSave
+        fontReturned = false
         pendingCoreSignal = null
         beforeSnapshot = null
         beforeStepId = null
         activeRecoveryMessage = null
         engine.goPrevious()
+        if (reopenFont) engine.goPrevious()
         hooks.onRequestReevaluate(80L)
     }
 
     val canConfirmManually: Boolean
-        get() = !stopped && overlayVisible && !screenLocked && !awayFromTarget && !permissionOpen &&
+        get() = confirmWechatSave || !stopped && overlayVisible && !screenLocked && !awayFromTarget && !permissionOpen &&
             engine.currentStep?.action?.overlayTouchMode == OverlayTouchMode.FREE_PRACTICE &&
             engine.resolution?.actionHint == null &&
             (engine.guide?.id !in PracticeApps.courses ||

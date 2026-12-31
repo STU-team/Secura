@@ -27,6 +27,14 @@ data class StepActionEvidence(
 )
 
 object StepOutcomeEvaluator {
+    fun returnedFromWechatEditor(step: UsageGuideStep, before: PageSnapshot?, after: PageSnapshot, screen: ScreenRect): Boolean {
+        if (step.id != "wx_font_size_save" || before == null || before.packageName != "com.tencent.mm" ||
+            after.packageName != before.packageName || riskReason(before) != null || riskReason(after) != null) return false
+        val destination = (step.success as? SuccessCondition.PageMatch)?.page ?: return false
+        return PageStepMatcher.matchingNodes(step.page, before, screen) != null &&
+            PageStepMatcher.matchingNodes(destination, after, screen) != null
+    }
+
     /** before 由会话保存为当前步骤的操作前快照；动作事件只作辅助证据。 */
     fun evaluate(
         step: UsageGuideStep,
@@ -82,6 +90,11 @@ object StepOutcomeEvaluator {
                         return StepOutcome.WAITING
                 } else if (destinationBefore != null || destinationAfter == null) return StepOutcome.WAITING
             } else if (destinationBefore != null || destinationAfter == null) return StepOutcome.WAITING
+            // 微信按返回也会回到同一菜单。只有点中了「完成」并返回正确页面才可自动结课。
+            if (step.id == "wx_font_size_save" &&
+                (action?.action != ObservedAction.CLICK || !action.targetMatched ||
+                    action.packageName != before.packageName || before.packageName != after.packageName)
+            ) return StepOutcome.WAITING
             if (step.id == "recorder_note_save" && before.packageName == "com.coloros.soundrecorder" &&
                 beforeNodes.any { it.resourceId == "com.coloros.soundrecorder:id/menu_save" } &&
                 (action?.action != ObservedAction.CLICK || !action.targetMatched ||

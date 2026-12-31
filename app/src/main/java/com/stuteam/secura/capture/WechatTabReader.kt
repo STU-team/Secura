@@ -22,6 +22,12 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
         private set
 
     fun windowChanged(pkg: String, name: String) {
+        val fromDisplay = currentMenu == WechatTabs.Menu.DISPLAY &&
+            SystemClock.elapsedRealtime() < verifiedFontUntil
+        fontEditor = pkg == "com.tencent.mm" && name == "com.tencent.mm.ui.vas.VASCommonActivity" &&
+            (fromDisplay || fontEditor && fontWindowId == service.rootInActiveWindow?.windowId)
+        fontWindowId = if (fontEditor) service.rootInActiveWindow?.windowId else null
+        verifiedFontUntil = 0L
         invalidate()
         currentMenu = if (pkg != "com.tencent.mm") null else when (name) {
             "com.tencent.mm.plugin.setting.ui.setting_new.MainSettingsUI" -> WechatTabs.Menu.NEW_SETTINGS
@@ -34,6 +40,9 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
         }
     }
 
+    private var fontEditor = false
+    private var fontWindowId: Int? = null
+    private var verifiedFontUntil = 0L
     private var anchors = emptyMap<String, Int>()
     private var selectedMe = false
     private var busy = false
@@ -108,10 +117,12 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
             invalidate()
             return emptyList()
         }
+        val editor = fontEditor && fontWindowId != null && fontWindowId == service.rootInActiveWindow?.windowId &&
+            step in setOf("wx_font_size_font", "wx_font_size_adjust", "wx_font_size_save")
         val font = step == "wx_font_size_me" || step == "wx_font_size_settings"
         val fixed = currentMenu?.takeIf { step.startsWith("wx_font_size_") }
-        if (!font && fixed == null && step.startsWith("wx_font_size_")) return emptyList()
-        val frame = "${fixed?.name ?: if (font) "font" else step}/$width/$height"
+        if (!editor && !font && fixed == null && step.startsWith("wx_font_size_")) return emptyList()
+        val frame = "${fixed?.name ?: if (editor) "editor" else if (font) "font" else step}/$width/$height"
         if (key != frame) {
             invalidate()
             key = frame
@@ -125,6 +136,7 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
         val stripTop = height - width / 7
         var top = stripTop
         var left = 0
+        var track: WechatFontTrack.Reading? = null
         var active = -1
         var menu = false
         val zoom = if (width <= 1080) 2 else 1
@@ -141,6 +153,19 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                                 val part = Bitmap.createBitmap(hw, x, y, w, h)
                                 return try { checkNotNull(part.copy(Bitmap.Config.ARGB_8888, false)) }
                                     finally { part.recycle() }
+                            }
+                            if (editor) {
+                                // OCR 仅接收顶部；底部只算亮度，不把预览区送入识别器。
+                                menu = true
+                                top = 0
+                                val h = minOf(width / 2, height / 5)
+                                val bottom = crop(0, height - h, width, h)
+                                val px = IntArray(width * h)
+                                try { bottom.getPixels(px, 0, width, 0, 0, width, h) }
+                                finally { bottom.recycle() }
+                                for (i in px.indices) px[i] = (px[i] ushr 8) and 255
+                                track = WechatFontTrack.detect(width, h, height - h, px)
+                                return@runCatching crop(0, 0, width, minOf(width / 4, height / 8))
                             }
                             if (fixed != null) {
                                 menu = true
@@ -180,7 +205,8 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                         scaled.recycle()
                         busy = false
                         if (closed || ticket != epoch || !foreground()) return@addOnCompleteListener
-                        val allowed = if (fixed != null) fixed.anchors + fixed.target
+                        val allowed = if (editor) setOf("字体大小", "完成")
+                            else if (fixed != null) fixed.anchors + fixed.target
                             else if (menu) WechatTabs.menuLabels else WechatTabs.labels.toSet()
                         val candidates = if (!task.isSuccessful) emptyList() else
                             task.result.textBlocks.flatMap { it.lines }.flatMap { line ->
@@ -199,7 +225,16 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                                 PageNode(label, "", false, ScreenRect(left + r.left / factor, y + (r.top - dy) / factor,
                                     left + r.right / factor, y + (r.bottom - dy) / factor))
                             }
-                        if (fixed != null) {
+                        if (editor) {
+                            if (fontWindowId != service.rootInActiveWindow?.windowId) return@addOnCompleteListener
+                            val found = WechatFontTrack.nodes(candidates, track, width)
+                            // 框线偶尔遮住「完成」。仅同窗、同标题、同档位时保留一帧，不延长缓存。
+                            if (found.isEmpty() && candidates.singleOrNull()?.text == "字体大小" &&
+                                track != null && words.lastOrNull()?.rangeCurrent == track?.index?.toDouble() &&
+                                words.lastOrNull()?.bounds == track?.bounds && SystemClock.elapsedRealtime() < expires)
+                                return@addOnCompleteListener
+                            words = found
+                        } else if (fixed != null) {
                             val found = WechatTabs.settings(candidates, fixed, width, height)
                             // 描边可能遮住短文字。锚点原位不动时仅沿用到原缓存到期，不能无限续期。
                             if (found.isEmpty() && candidates.none { it.text == fixed.target } &&
@@ -212,6 +247,8 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                                 return@addOnCompleteListener
                             }
                             anchors = candidates.filter { it.text in fixed.anchors }.associate { it.text to it.bounds.top }
+                            if (fixed == WechatTabs.Menu.DISPLAY && found.isNotEmpty())
+                                verifiedFontUntil = SystemClock.elapsedRealtime() + 3000
                             words = found
                         } else if (menu) {
                             words = WechatTabs.profile(candidates, width, height)

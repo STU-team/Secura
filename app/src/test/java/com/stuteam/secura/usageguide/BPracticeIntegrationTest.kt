@@ -8,6 +8,8 @@ import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
 import com.stuteam.secura.recognize.usageguide.model.*
 import com.stuteam.secura.recognize.usageguide.outcome.StepOutcome
 import com.stuteam.secura.recognize.usageguide.outcome.StepOutcomeEvaluator
+import com.stuteam.secura.recognize.usageguide.outcome.StepActionEvidence
+import com.stuteam.secura.recognize.usageguide.outcome.ObservedAction
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -138,6 +140,80 @@ class BPracticeIntegrationTest {
         val old = page(g.targetPackage, "设置", "通用")
         assertTrue(PageStepMatcher.resolve(g.id, g.steps[2], old, screen).targetFound)
         assertFalse(PageStepMatcher.resolve(g.id, g.steps[2], old.copy(nodes = tabs.menuNodes(old.nodes,true)), screen).targetFound)
+    }
+
+    @Test fun wechatFontCourseWaitsForRealChangeAndConfirmedSave() {
+        val g = load("wx_font_size")
+        val p = session(g)
+        val pkg = g.targetPackage
+        fun show(s: PageSnapshot) = repeat(2) { p.onPageSnapshot(s, screen) }
+        fun edit(index: Double): PageSnapshot {
+            val top = page(pkg, "字体大小", "完成")
+            return top.copy(nodes = top.nodes + PageNode("", "", true, ScreenRect(0, 1310, 720, 1450),
+                className = "android.widget.SeekBar", rangeMin = 0.0, rangeMax = 6.0, rangeCurrent = index))
+        }
+        val display = page(pkg, "界面与显示", "字体大小")
+        show(page(pkg,"微信","通讯录","发现","我"))
+        show(page(pkg,"收藏","设置"))
+        show(page(pkg,"设置","界面与显示"))
+        show(display)
+        show(edit(2.0))
+        assertEquals(4, p.engine.stepIndex)
+        show(edit(3.0))
+        assertEquals(5, p.engine.stepIndex)
+        p.onSignal(signal(pkg, ActionSignalKind.CLICK).copy(centerY = 240))
+        p.onPageSnapshot(edit(3.0), screen)
+        p.onPageSnapshot(page(pkg), screen)
+        show(display)
+        assertEquals(LessonState.REVIEW, p.engine.state)
+    }
+
+    @Test fun missingWechatClickRequiresConfirmationOrRetry() {
+        for (retry in listOf(false, true)) {
+            val g = load("wx_font_size")
+            val p = session(g)
+            val pkg = g.targetPackage
+            fun show(s: PageSnapshot) = repeat(2) { p.onPageSnapshot(s, screen) }
+            val menu = page(pkg, "界面与显示", "字体大小")
+            val editor = page(pkg, "字体大小", "完成")
+            fun at(value: Double) = editor.copy(nodes = editor.nodes + PageNode("", "", true,
+                ScreenRect(0, 1310, 720, 1450), className = "android.widget.SeekBar",
+                rangeMin = 0.0, rangeMax = 7.0, rangeCurrent = value))
+            show(page(pkg,"微信","通讯录","发现","我"))
+            show(page(pkg,"收藏","设置"))
+            show(page(pkg,"设置","界面与显示"))
+            show(menu)
+            show(at(1.0))
+            show(at(2.0))
+            assertFalse(p.canConfirmManually)
+            show(page(pkg))
+            assertFalse(p.canConfirmManually)
+            show(menu)
+            assertTrue(p.confirmWechatSave)
+            assertNotEquals(LessonState.REVIEW, p.engine.state)
+            if (retry) {
+                p.goPrevious()
+                assertEquals("wx_font_size_font", p.engine.currentStep?.id)
+                assertFalse(p.canConfirmManually)
+            } else {
+                p.goNextManual()
+                assertEquals(LessonState.REVIEW, p.engine.state)
+            }
+        }
+    }
+
+    @Test fun wechatBackIsNotProofOfSaving() {
+        val g = load("wx_font_size")
+        val edit = page(g.targetPackage, "字体大小", "完成")
+        val menu = page(g.targetPackage, "界面与显示", "字体大小")
+        val tap = StepActionEvidence(ObservedAction.CLICK, g.targetPackage, true)
+        fun result(action: StepActionEvidence?, end: PageSnapshot = menu) =
+            StepOutcomeEvaluator.evaluate(g.steps.last(), edit, end, screen, action)
+        assertEquals(StepOutcome.WAITING, result(null))
+        assertEquals(StepOutcome.WAITING, result(tap.copy(targetMatched = false)))
+        assertEquals(StepOutcome.WAITING, result(tap.copy(packageName = "other")))
+        assertEquals(StepOutcome.WAITING, result(tap, edit))
+        assertEquals(StepOutcome.COMPLETED, result(tap))
     }
 
     @Test fun wechatFontAcceptsEitherDirectionButNotMissingRange() {
