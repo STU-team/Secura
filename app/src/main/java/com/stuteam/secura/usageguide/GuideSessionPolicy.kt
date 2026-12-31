@@ -448,7 +448,10 @@ class GuideSessionPolicy(
             ActionSignalKind.SHIELD_OUTSIDE_TOUCH -> CoreSignalKind.SHIELD_OUTSIDE_TOUCH
         }
         // 页面刷新只要求重新采集，不是点击，也不能覆盖紧随其前的真实手势。
-        if (kind == CoreSignalKind.WINDOW_CHANGED || kind == CoreSignalKind.CONTENT_CHANGED) {
+        // 地图与录音列表初始化会自行滚动，不能把滚动当成点错，更不能覆盖刚收到的点击。
+        val listRefresh = kind == CoreSignalKind.SCROLL &&
+            engine.guide?.id in setOf("map_nav_home", "bus_query", "recorder_note")
+        if (kind == CoreSignalKind.WINDOW_CHANGED || kind == CoreSignalKind.CONTENT_CHANGED || listRefresh) {
             hooks.onRequestReevaluate(150L)
             return
         }
@@ -506,6 +509,29 @@ class GuideSessionPolicy(
             pendingCoreSignal = null
         }
         val resolution = PageStepMatcher.resolve(g.id, step, snapshot, screen)
+        if (!resolution.blocked && g.id in setOf("wx_font_size", "transit_qr") &&
+            snapshot.nodes.none { node ->
+                val r = node.bounds
+                minOf(r.right, screen.right) > maxOf(r.left, screen.left) &&
+                    minOf(r.bottom, screen.bottom) > maxOf(r.top, screen.top) &&
+                    (node.text.isNotBlank() || node.desc.isNotBlank())
+            }
+        ) {
+            activeRecoveryMessage = "微信页面暂时读不到，请返回后重试"
+            pendingCoreSignal = null
+            beforeSnapshot = null
+            engine.onResolution(resolution.copy(targetFound = false, targetRect = null))
+            return
+        }
+        if (!resolution.blocked && g.id == "map_nav_home" && snapshot.nodes.any {
+                it.text.startsWith("设置家") || it.text == "驾车导航使用提示"
+            }) {
+            activeRecoveryMessage = if (snapshot.nodes.any { it.text == "驾车导航使用提示" })
+                "请自己阅读并决定是否同意" else "返回上页，可改用输入终点"
+            pendingCoreSignal = null
+            engine.onResolution(resolution.copy(targetFound = false, targetRect = null))
+            return
+        }
         if (resolution.blocked) {
             pendingCoreSignal = null
             beforeSnapshot = null

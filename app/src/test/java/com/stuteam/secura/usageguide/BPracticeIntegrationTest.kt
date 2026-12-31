@@ -71,6 +71,16 @@ class BPracticeIntegrationTest {
         assertEquals(LessonState.REVIEW, p.engine.state)
     }
 
+    @Test fun finalNavigationStepCanRecoverFromCorrection() {
+        val guide = load("map_nav_home")
+        val p = session(guide.copy(steps = listOf(guide.steps.last())))
+        p.onPageSnapshot(page(guide.targetPackage, "开始导航"), screen)
+        p.engine.onOutcome(StepOutcome.WRONG_DIRECTION)
+        assertEquals(LessonState.CORRECTING, p.engine.state)
+        p.onPageSnapshot(page(guide.targetPackage, "退出导航按钮"), screen)
+        assertEquals(LessonState.REVIEW, p.engine.state)
+    }
+
     @Test fun autonomousChoiceRequiresClickAndDestination() {
         val src = load("bus_query")
         val g = src.copy(steps = listOf(src.steps[1]))
@@ -179,6 +189,63 @@ class BPracticeIntegrationTest {
             assertNull(r.targetRect)
             assertEquals(StepOutcome.STOP_BEFORE_CONFIRM,StepOutcomeEvaluator.evaluate(g.steps.last(),s,s,screen))
         }
+    }
+
+    @Test fun busPreselectedStationNeedsClickAndNewArrivalEvidence() {
+        val guide = load("bus_query")
+        val g = guide.copy(steps = listOf(guide.steps.last()))
+        val p = session(g)
+        fun show(station: String, status: String = "此线路暂无有信号的车辆") {
+            val src = page(g.targetPackage, "换向", station, status, station)
+            val row = src.nodes.last().copy(bounds = ScreenRect(160, 550, 194, 770))
+            p.onPageSnapshot(src.copy(nodes = src.nodes.dropLast(1) + row), screen)
+        }
+        show("甲站")
+        show("乙站")
+        assertNotEquals(LessonState.REVIEW, p.engine.state)
+        p.onSignal(signal(g.targetPackage, ActionSignalKind.CLICK))
+        show("甲站", "等待首站发车")
+        assertNotEquals(LessonState.REVIEW, p.engine.state)
+        show("乙站", "17站24.5公里")
+        assertEquals(LessonState.REVIEW, p.engine.state)
+    }
+
+    @Test fun emptyWechatTreeCannotAdvanceOrSuggestBlindClicks() {
+        for (id in listOf("wx_font_size", "transit_qr")) {
+            val g = load(id)
+            val p = session(g)
+            p.onPageSnapshot(page(g.targetPackage), screen)
+            assertNull(p.engine.resolution?.targetRect)
+            assertEquals("微信页面暂时读不到，请返回后重试", p.recoveryMessage)
+            p.goNextManual()
+            assertEquals(0, p.engine.stepIndex)
+        }
+    }
+
+    @Test fun recorderUsesControlsNotFileNamesAndRejectsCancel() {
+        val g = load("recorder_note")
+        val p = session(g)
+        fun capture(id: String, desc: String = ""): PageSnapshot {
+            val src = page(g.targetPackage, "私人文件名", "保存")
+            return RecorderControls.minimize(src.copy(nodes = listOf(
+                src.nodes.first().copy(resourceId = "com.coloros.soundrecorder:id/$id", desc = desc),
+                src.nodes.last()
+            ))).also { assertTrue(it.nodes.all { n -> n.text.isEmpty() }) }
+        }
+        p.onPageSnapshot(capture("middle_control", "开始录音"), screen)
+        p.onSignal(signal(g.targetPackage, ActionSignalKind.SCROLL))
+        p.onPageSnapshot(capture("middle_control", "开始录音"), screen)
+        assertEquals(LessonState.WAITING_ACTION, p.engine.state)
+        repeat(2) { p.onPageSnapshot(capture("right_stop_control", "完成"), screen) }
+        repeat(2) { p.onPageSnapshot(capture("menu_save", "保存"), screen) }
+        assertEquals(2, p.engine.stepIndex)
+        p.onPageSnapshot(capture("list_item_content"), screen)
+        assertNotEquals(LessonState.REVIEW, p.engine.state)
+        p.onPageSnapshot(capture("menu_save", "保存"), screen)
+        p.onSignal(signal(g.targetPackage, ActionSignalKind.CLICK))
+        p.onSignal(signal(g.targetPackage, ActionSignalKind.SCROLL))
+        p.onPageSnapshot(capture("list_item_content"), screen)
+        assertEquals(LessonState.REVIEW, p.engine.state)
     }
 
     @Test fun recorderRequiresStopThenSave() {

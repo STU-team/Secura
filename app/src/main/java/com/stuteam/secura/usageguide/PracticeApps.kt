@@ -12,7 +12,7 @@ internal object PracticeApps {
         "wx_font_size" to Profile("微信", wechat, "先回到微信首页，再从「我」开始。"),
         "sys_background_clean" to Profile("最近任务", listOf("com.oppo.launcher"),
             "先保存工作。开始后从屏幕底部上滑并停住，或按最近任务键。清除会关闭多个应用。", true),
-        "map_nav_home" to Profile("高德地图", map, "先在高德地图存好「家」。请在安全地点停稳后练习。"),
+        "map_nav_home" to Profile("高德地图", map, "已存地址可直接点「家」。临时路线请点「输入终点」。请停稳后练习。"),
         "bus_query" to Profile("高德地图", map, "先想好要坐的线路和下车站，留意行车方向。"),
         "transit_qr" to Profile("微信", wechat, "只练习已开通的官方乘车码。先核对城市，不要把码发给别人。"),
         "video_controls" to Profile("抖音", listOf("com.ss.android.ugc.aweme"),

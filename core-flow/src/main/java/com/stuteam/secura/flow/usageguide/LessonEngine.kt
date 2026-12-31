@@ -323,6 +323,7 @@ class LessonEngine(
             emit()
             LessonResult.Advanced(stepIndex)
         } else {
+            correction = null
             transitionTo(LessonState.REVIEW)
             emit()
             LessonResult.ReviewReached

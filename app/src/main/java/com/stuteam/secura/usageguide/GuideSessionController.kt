@@ -57,6 +57,7 @@ class GuideSessionController(
     private var lowerBtn: TextView? = null
     private var nextBtn: TextView? = null
     private var barParams: WindowManager.LayoutParams? = null
+    private var lastDebugState: String? = null
     private var lastRecordedGuideId: String? = null
     private var lastRecoverySpokenKey: String? = null
     private var screenReceiverRegistered = false
@@ -189,10 +190,18 @@ class GuideSessionController(
         val p = policy ?: return
         if (p.stopped) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString().orEmpty()
+            // 工具条自己的窗口事件不能清掉目标页的操作前快照。
+            val mapKeyboard = p.engine.guide?.id == "map_nav_home" && pkg.isNotBlank() &&
+                pkg !in p.targetPackages && pkg == android.provider.Settings.Secure.getString(
+                    service.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+                )?.substringBefore('/')
+            if ((pkg == service.packageName || mapKeyboard) &&
+                service.rootInActiveWindow?.packageName?.toString() in p.targetPackages) return
             if (Build.VERSION.SDK_INT >= 30) ocr?.invalidate()
             shield.hide()
             boxView?.visibility = View.GONE
-            p.onWindowPackage(event.packageName?.toString().orEmpty())
+            p.onWindowPackage(pkg)
         }
     }
 
@@ -225,13 +234,23 @@ class GuideSessionController(
 
     private fun evaluateNow() {
         val p = policy ?: return
-        if (p.stopped || !p.overlayVisible || p.isScreenLocked) return
+        if (p.stopped || p.isScreenLocked) return
         val root = service.rootInActiveWindow
         val pkg = root?.packageName?.toString().orEmpty()
+        if (!p.overlayVisible) {
+            // 部分输入法收起后不会再发地图窗口事件。仅在地图重新获得焦点时恢复。
+            if (p.engine.guide?.id != "map_nav_home" || pkg !in p.targetPackages ||
+                root?.window?.isFocused != true || undo.active) return
+            p.onWindowPackage(pkg)
+            if (!p.overlayVisible) return
+        }
         if (!GuidePrivacyPolicy.shouldCollectWindow(pkg, service.packageName, p.targetPackages, p.isScreenLocked)) {
             shield.hide()
             boxView?.visibility = View.GONE
             return
+        }
+        if (barView?.visibility == View.GONE && !undo.active && pkg in p.targetPackages) {
+            applyBarVisibility(true)
         }
         // 首次协议可能在窗口事件送达前出现，先检查结构，避免采集正文。
         if (pkg == "com.coloros.calendar" && root != null &&
@@ -251,6 +270,7 @@ class GuideSessionController(
                 it.resourceId == "$pkg:id/clear_all_panel" || it.resourceId == "$pkg:id/btn_clear" ||
                     it.password || it.text in setOf("已清理", "已释放", "没有最近任务", "暂无最近任务")
             })
+            "com.coloros.soundrecorder" -> RecorderControls.minimize(raw)
             else -> raw
         }
         val snap = if (pkg == "com.ss.android.ugc.aweme") captured.copy(mediaVolume = readMediaVolume()) else captured
@@ -405,6 +425,22 @@ class GuideSessionController(
             view.guideId?.let { gid ->
                 LearningLocalStore.progressStore(service)
                     .recordCompletion(gid, p.currentScaffoldLevel.ordinal + 1)
+                // 导航和乘车码完成后仍需查看目的应用，保留前台画面。
+                if (gid in PracticeApps.courses) {
+                    handler.post {
+                        if (policy !== p || p.stopped || p.engine.state != LessonState.REVIEW) return@post
+                        val shouldReturn = gid !in setOf("map_nav_home", "transit_qr") &&
+                            service.rootInActiveWindow?.packageName?.toString() in p.targetPackages
+                        stop()
+                        if (shouldReturn) {
+                            val intent = Intent(service, com.stuteam.secura.MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            runCatching { service.startActivity(intent) }
+                        }
+                        android.widget.Toast.makeText(service, "这次练习完成", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         } else if (view.state != LessonState.REVIEW) {
             lastRecordedGuideId = null
@@ -413,11 +449,19 @@ class GuideSessionController(
         val hint = hintView ?: return
         hint.text = when {
             view.blocked -> (view.blockReason ?: "先停一下，别点这里").take(14)
+            view.state == LessonState.REVIEW && view.guideId in PracticeApps.courses -> "练习完成"
             view.state == LessonState.REVIEW -> "练完了，点退出"
             p.engine.resolution?.actionHint != null && p.engine.resolution?.stepId == view.step?.id ->
                 p.engine.resolution?.actionHint
             p.recoveryMessage != null -> p.recoveryMessage!!.take(24)
             else -> view.correction ?: view.hintShort.orEmpty()
+        }
+        if (com.stuteam.secura.BuildConfig.DEBUG && view.guideId in PracticeApps.courses) {
+            val state = "${view.guideId}/${view.step?.id}/${view.state}/highlight=${snap != null}"
+            if (lastDebugState != state) {
+                android.util.Log.d("SecuraPractice", state)
+                lastDebugState = state
+            }
         }
         val terminal = view.blocked || view.state == LessonState.REVIEW || !view.isStepActive
         nextBtn?.visibility = if (terminal || !p.canConfirmManually) View.GONE else View.VISIBLE

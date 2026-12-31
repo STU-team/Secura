@@ -30,6 +30,12 @@ internal class PracticeTouchShield(
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                 val lp = WindowManager.LayoutParams(1, 1,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT)
+                // 挖孔屏默认会把从 y=0 开始的上方拦截区整体下移，盖住目标中心。
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0)
                 lp.gravity = Gravity.TOP or Gravity.LEFT
                 manager.addView(view, lp)
                 blocks.add(view to lp)

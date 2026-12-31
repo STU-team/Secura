@@ -21,18 +21,25 @@
           "新录音"
         ]
       },
-      "target": {
-        "texts": [
-          "开始录音",
-          "录音",
-          "新录音"
-        ],
-        "descs": [
-          "开始录音",
-          "录音",
-          "新录音"
-        ]
-      },
+      "target": [
+        {
+          "resourceIds": [
+            "com.coloros.soundrecorder:id/middle_control"
+          ]
+        },
+        {
+          "texts": [
+            "开始录音",
+            "录音",
+            "新录音"
+          ],
+          "descs": [
+            "开始录音",
+            "录音",
+            "新录音"
+          ]
+        }
+      ],
       "action": {
         "type": "TAP",
         "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
@@ -78,18 +85,25 @@
           "录音名称"
         ]
       },
-      "target": {
-        "texts": [
-          "停止录音",
-          "结束录音",
-          "停止"
-        ],
-        "descs": [
-          "停止录音",
-          "结束录音",
-          "停止"
-        ]
-      },
+      "target": [
+        {
+          "resourceIds": [
+            "com.coloros.soundrecorder:id/right_stop_control"
+          ]
+        },
+        {
+          "texts": [
+            "停止录音",
+            "结束录音",
+            "停止"
+          ],
+          "descs": [
+            "停止录音",
+            "结束录音",
+            "停止"
+          ]
+        }
+      ],
       "action": {
         "type": "TAP",
         "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
@@ -109,8 +123,8 @@
         }
       },
       "timeoutMs": 45000,
-      "hintFull": "说完后，点停止录音",
-      "hintShort": "点停止录音",
+      "hintFull": "说完后，点完成或停止录音",
+      "hintShort": "点完成或停止",
       "onWrong": "STAY_CURRENT_STEP"
     },
     {
@@ -127,16 +141,23 @@
           "保存"
         ]
       },
-      "target": {
-        "texts": [
-          "保存",
-          "确定"
-        ],
-        "descs": [
-          "保存",
-          "确定"
-        ]
-      },
+      "target": [
+        {
+          "resourceIds": [
+            "com.coloros.soundrecorder:id/menu_save"
+          ]
+        },
+        {
+          "texts": [
+            "保存",
+            "确定"
+          ],
+          "descs": [
+            "保存",
+            "确定"
+          ]
+        }
+      ],
       "action": {
         "type": "TAP",
         "overlayTouchMode": "SHIELD_OUTSIDE_HOLE"
@@ -156,7 +177,7 @@
         }
       },
       "timeoutMs": 45000,
-      "hintFull": "核对录音名称，点保存",
+      "hintFull": "核对名称，点保存",
       "hintShort": "核对后保存",
       "onWrong": "STAY_CURRENT_STEP"
     }
