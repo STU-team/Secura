@@ -8,8 +8,23 @@ internal object WechatTabs {
     val labels = listOf("微信", "通讯录", "发现", "我")
     val steps = setOf("open_contacts", "wx_font_size_me", "wx_font_size_settings", "wx_font_size_general", "wx_font_size_font", "transit_qr_discover")
     enum class Menu(val title: String, val target: String, val anchors: Set<String>) {
+        NEW_SETTINGS("设置", "界面与显示", setOf("个人信息与权限", "朋友权限", "聊天", "通知", "个人资料")),
+        DISPLAY("界面与显示", "字体大小", setOf("深色模式", "多语言", "语言", "聊天背景", "显示大小", "横屏模式", "开启横屏模式", "字体样式")),
         SETTINGS("设置", "通用", setOf("新消息通知", "个人信息与权限", "朋友权限", "聊天", "插件", "账号与安全", "关怀模式")),
         GENERAL("通用", "字体大小", setOf("多语言", "深色模式", "发现页管理", "聊天背景", "存储空间"))
+    }
+
+    // 新设置页的「通用」只是标题，不能和下面的入口竞争定位。
+    fun menuNodes(nodes: List<PageNode>, modern: Boolean): List<PageNode> {
+        if (!modern && nodes.none { it.text == "界面与显示" || it.desc == "界面与显示" }) return nodes
+        return nodes.filterNot { !it.password && (it.text == "通用" || it.desc == "通用") }
+    }
+
+    fun needsFallback(nodes: List<PageNode>, screen: ScreenRect): Boolean = nodes.none { node ->
+        val r = node.bounds
+        node.password || ((node.text.isNotBlank() || node.desc.isNotBlank()) &&
+            minOf(r.right, screen.right) > maxOf(r.left, screen.left) &&
+            minOf(r.bottom, screen.bottom) > maxOf(r.top, screen.top))
     }
 
     fun settings(rows: List<PageNode>, menu: Menu, width: Int, height: Int): List<PageNode> {

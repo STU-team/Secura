@@ -1,6 +1,7 @@
 package com.stuteam.secura.usageguide
 
 import android.accessibilityservice.AccessibilityService
+import com.stuteam.secura.capture.WechatTabs
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -281,6 +282,10 @@ class GuideSessionController(
                 it.resourceId == "$pkg:id/clear_all_panel" || it.resourceId == "$pkg:id/btn_clear" ||
                     it.password || it.text in setOf("已清理", "已释放", "没有最近任务", "暂无最近任务")
             })
+            "com.tencent.mm" -> if (p.engine.guide?.id == "wx_font_size") raw.copy(
+                nodes = WechatTabs.menuNodes(raw.nodes, Build.VERSION.SDK_INT >= 30 &&
+                    tabs?.currentMenu == WechatTabs.Menu.NEW_SETTINGS)
+            ) else raw
             "com.coloros.soundrecorder" -> RecorderControls.minimize(raw)
             else -> raw
         }
@@ -291,9 +296,9 @@ class GuideSessionController(
             ScreenRect(0, 0, bounds.width(), bounds.height())
         } else screenRect()
         if (Build.VERSION.SDK_INT >= 30 && tabs != null && pkg == "com.tencent.mm" && step != null &&
-            step.id in com.stuteam.secura.capture.WechatTabs.steps &&
+            step.id in WechatTabs.steps &&
             p.engine.state in setOf(LessonState.WAITING_ACTION, LessonState.CORRECTING) &&
-            snap.nodes.none { it.password || it.text.isNotBlank() || it.desc.isNotBlank() }) {
+            WechatTabs.needsFallback(snap.nodes, screen)) {
             val found = tabs?.read(step.id, screen.right, screen.bottom).orEmpty()
             if (found.isNotEmpty()) {
                 p.onPageSnapshot(snap.copy(nodes = found), screen)
@@ -301,7 +306,7 @@ class GuideSessionController(
             }
         }
         val enriched = if (Build.VERSION.SDK_INT >= 30 && step != null && !undo.active &&
-            p.engine.state == LessonState.WAITING_ACTION) ocr?.enrich(step, snap, screen) else null
+            p.engine.state == LessonState.WAITING_ACTION) ocr?.enrich(step, snap, screen, tabs?.currentMenu) else null
         p.onPageSnapshot(enriched ?: snap, screen)
     }
 

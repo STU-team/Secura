@@ -530,7 +530,7 @@ class GuideSessionPolicy(
             pendingCoreSignal = null
             // OCR 异步等候时只保留已验证的固定菜单数据，避免丢掉上一步依据。
             if (g.id != "wx_font_size" || beforeSnapshot?.nodes?.any {
-                    it.text !in setOf("微信","通讯录","发现","我","收藏","朋友圈","表情","设置","通用","字体大小") ||
+                    it.text !in setOf("微信","通讯录","发现","我","收藏","朋友圈","表情","设置","通用","界面与显示","字体大小") ||
                         it.desc.isNotEmpty()
                 } == true) beforeSnapshot = null
             engine.onResolution(resolution.copy(targetFound = false, targetRect = null))

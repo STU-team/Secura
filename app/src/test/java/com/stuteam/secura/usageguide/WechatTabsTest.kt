@@ -31,6 +31,33 @@ class WechatTabsTest {
         assertTrue(check(favorite.copy(text = "陌生内容"), settings).isEmpty())
     }
 
+    @Test fun realmeWechatMenuUsesDisplayRowAndNeverSectionHeading() {
+        fun item(text: String, y: Int, h: Int = 30) =
+            PageNode(text, "", false, ScreenRect(30, y, 170, y + h))
+        val rows = listOf(item("通用", 638, 22), item("通知", 709, 28), item("朋友权限", 910))
+        val menu = WechatTabs.Menu.NEW_SETTINGS
+        assertTrue(WechatTabs.settings(rows, menu, 720, 1600).isEmpty())
+        val display = item("界面与显示", 807, 34)
+        val result = WechatTabs.settings(rows + display, menu, 720, 1600)
+        assertEquals("界面与显示", result.last().text)
+        assertEquals(ScreenRect(8, 779, 712, 869), result.last().bounds)
+        assertTrue(WechatTabs.settings(rows + display + display, menu, 720, 1600).isEmpty())
+        val inner = listOf(item("字体大小", 403), item("多语言", 501))
+        val font = WechatTabs.settings(inner, WechatTabs.Menu.DISPLAY, 720, 1600)
+        assertEquals(listOf("界面与显示", "字体大小"), font.map { it.text })
+        assertEquals(ScreenRect(8, 373, 712, 463), font.last().bounds)
+    }
+
+    @Test fun ignoreInvisibleLabelsButNeverIgnorePasswords() {
+        val screen = ScreenRect(0, 0, 720, 1600)
+        val zero = row.first().copy(bounds = ScreenRect(0, 0, 0, 0))
+        val off = zero.copy(bounds = ScreenRect(30, 1600, 130, 1650))
+        assertTrue(WechatTabs.needsFallback(listOf(zero, off), screen))
+        assertFalse(WechatTabs.needsFallback(listOf(zero, row.last()), screen))
+        assertFalse(WechatTabs.needsFallback(listOf(zero.copy(password = true, text = "")), screen))
+        assertFalse(WechatTabs.needsFallback(listOf(row.first().copy(text = "", desc = "设置")), screen))
+    }
+
     @Test fun settingsNeedPageSpecificAnchorAndUniqueTarget() {
         val general = PageNode("通用", "", false, ScreenRect(32, 630, 100, 664))
         val chat = PageNode("聊天", "", false, ScreenRect(32, 700, 100, 730))

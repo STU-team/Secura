@@ -18,12 +18,14 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
     private var words = emptyList<PageNode>()
     private var lastRead = -5000L
     private var expires = 0L
-    private var currentMenu: WechatTabs.Menu? = null
+    var currentMenu: WechatTabs.Menu? = null
+        private set
 
     fun windowChanged(pkg: String, name: String) {
         invalidate()
         currentMenu = if (pkg != "com.tencent.mm") null else when (name) {
-            "com.tencent.mm.plugin.setting.ui.setting_new.MainSettingsUI",
+            "com.tencent.mm.plugin.setting.ui.setting_new.MainSettingsUI" -> WechatTabs.Menu.NEW_SETTINGS
+            "com.tencent.mm.plugin.setting.ui.setting_new.CommonSettingsUI" -> WechatTabs.Menu.DISPLAY
             "com.tencent.mm.plugin.setting.ui.setting.SettingsUI" -> WechatTabs.Menu.SETTINGS
             "com.tencent.mm.plugin.setting.ui.setting.SettingsAboutSystemUI",
             "com.tencent.mm.plugin.setting.ui.setting_new.SettingsAboutSystemUI",
@@ -199,7 +201,7 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                             }
                         if (fixed != null) {
                             val found = WechatTabs.settings(candidates, fixed, width, height)
-                            // 描边可能遮住短文字。仅同一窗口中两处菜单锚点原位不动时延续目标。
+                            // 描边可能遮住短文字。锚点原位不动时仅沿用到原缓存到期，不能无限续期。
                             if (found.isEmpty() && candidates.none { it.text == fixed.target } &&
                                 words.size == 2 && words.last().text == fixed.target &&
                                 anchors.size >= 2 && anchors.all { (label, y) ->
@@ -207,7 +209,6 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                                         kotlin.math.abs(it.bounds.top - y) <= 6
                                     } == true
                                 } && SystemClock.elapsedRealtime() < expires) {
-                                expires = SystemClock.elapsedRealtime() + 2500
                                 return@addOnCompleteListener
                             }
                             anchors = candidates.filter { it.text in fixed.anchors }.associate { it.text to it.bounds.top }

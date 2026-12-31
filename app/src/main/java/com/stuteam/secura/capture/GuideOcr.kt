@@ -24,10 +24,12 @@ internal class GuideOcr(private val service: AccessibilityService, private val r
     private var closed = false
     private var processing = false
 
-    fun enrich(step: UsageGuideStep, snap: Snapshot, screen: ScreenRect): Snapshot {
+    fun enrich(step: UsageGuideStep, snap: Snapshot, screen: ScreenRect, menu: WechatTabs.Menu?): Snapshot {
         val pair = when (step.id) {
-            "wx_font_size_general" -> "设置" to "通用"
-            "wx_font_size_font" -> "通用" to "字体大小"
+            "wx_font_size_general" -> if (menu == WechatTabs.Menu.NEW_SETTINGS) "设置" to "界面与显示"
+                else if (menu == WechatTabs.Menu.SETTINGS) "设置" to "通用" else return snap.also { invalidate() }
+            "wx_font_size_font" -> if (menu == WechatTabs.Menu.DISPLAY) "界面与显示" to "字体大小"
+                else if (menu == WechatTabs.Menu.GENERAL) "通用" to "字体大小" else return snap.also { invalidate() }
             else -> return snap.also { invalidate() }
         }
         if (closed || snap.packageName != "com.tencent.mm" || snap.nodes.any { it.password } ||
@@ -36,7 +38,7 @@ internal class GuideOcr(private val service: AccessibilityService, private val r
             PageStepMatcher.resolve("wx_font_size", step, snap, screen).blocked
         ) return snap.also { invalidate() }
 
-        val frame = listOf(step.id, screen, snap).hashCode()
+        val frame = listOf(step.id, menu, screen, snap).hashCode()
         cache.value(frame)?.let { return snap.copy(nodes = snap.nodes + it) }
         if (processing) return snap
         val ticket = cache.begin(frame) ?: return snap
@@ -55,10 +57,16 @@ internal class GuideOcr(private val service: AccessibilityService, private val r
                         service.rootInActiveWindow?.packageName?.toString() != snap.packageName) null
                     else runCatching {
                         val hw = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
-                        try { hw?.copy(Bitmap.Config.ARGB_8888, false) } finally { hw?.recycle() }
+                        try {
+                            if (hw == null || hw.width != screen.right || hw.height != screen.bottom)
+                                return@runCatching null
+                            // 固定菜单在左列，不将右侧状态和值交给文字识别。
+                            val column = Bitmap.createBitmap(hw, 0, 0, hw.width / 2, hw.height)
+                            try { column.copy(Bitmap.Config.ARGB_8888, false) } finally { column.recycle() }
+                        } finally { hw?.recycle() }
                     }.getOrNull()
                 } finally { result.hardwareBuffer.close() }
-                if (bitmap == null || bitmap.width != screen.right || bitmap.height != screen.bottom) {
+                if (bitmap == null || bitmap.width != screen.right / 2 || bitmap.height != screen.bottom) {
                     bitmap?.recycle()
                     discard()
                     return

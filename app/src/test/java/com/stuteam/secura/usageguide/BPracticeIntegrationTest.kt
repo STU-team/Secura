@@ -125,6 +125,21 @@ class BPracticeIntegrationTest {
         assertTrue(PageStepMatcher.resolveEntry(g,chat,screen)?.targetFound == true)
     }
 
+    @Test fun wechatNewSettingsRejectSectionHeaderAndAdvanceToFont() {
+        val g = load("wx_font_size")
+        val tabs = com.stuteam.secura.capture.WechatTabs
+        val root = page(g.targetPackage, "设置", "通用", "通知", "界面与显示", "朋友权限")
+        val filtered = root.copy(nodes = tabs.menuNodes(root.nodes, true))
+        val target = PageStepMatcher.resolve(g.id, g.steps[2], filtered, screen)
+        assertEquals(root.nodes[3].bounds, target.targetRect)
+        val inner = page(g.targetPackage, "界面与显示", "字体大小", "多语言")
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(g.steps[2], filtered, inner, screen))
+        assertTrue(PageStepMatcher.resolve(g.id, g.steps[3], inner, screen).targetFound)
+        val old = page(g.targetPackage, "设置", "通用")
+        assertTrue(PageStepMatcher.resolve(g.id, g.steps[2], old, screen).targetFound)
+        assertFalse(PageStepMatcher.resolve(g.id, g.steps[2], old.copy(nodes = tabs.menuNodes(old.nodes,true)), screen).targetFound)
+    }
+
     @Test fun wechatFontAcceptsEitherDirectionButNotMissingRange() {
         val g = load("wx_font_size")
         val step = g.steps[4]
