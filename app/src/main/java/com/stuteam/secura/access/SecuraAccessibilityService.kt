@@ -190,9 +190,9 @@ class SecuraAccessibilityService : AccessibilityService() {
         recognizer = requester ?: SnapshotRecognitionRequester
     }
 
-    fun startUsageGuide(guideId: String, levelCode: Int = 1) {
+    fun startUsageGuide(guideId: String, levelCode: Int = 1, allowTabOcr: Boolean = false) {
         stopGuidedLesson()
-        usageGuideSession?.start(guideId, levelCode)
+        usageGuideSession?.start(guideId, levelCode, allowTabOcr)
     }
 
     /** A-21 LessonEngine 2.0 编排入口，供健康生活、安全防骗等课程使用 */

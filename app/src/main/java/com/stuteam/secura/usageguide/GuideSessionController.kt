@@ -96,6 +96,7 @@ class GuideSessionController(
         }
     }
 
+    private var tabs: com.stuteam.secura.capture.WechatTabReader? = null
     private var ocr: com.stuteam.secura.capture.GuideOcr? = null
 
     fun start(guideId: String, allowFontOcr: Boolean = false): Boolean {
@@ -105,13 +106,16 @@ class GuideSessionController(
         val targetPkgs = if (guideId == "camera_photo") sourcePkgs + "com.coloros.gallery3d" else sourcePkgs
         if (targetPkgs.isEmpty()) return false
         try {
-            createOverlayViews(guideId in PracticeApps.courses)
+            createOverlayViews()
         } catch (_: RuntimeException) {
             removeOverlayViews()
             return false
         }
         if (Build.VERSION.SDK_INT >= 30 && guideId == "wx_font_size" && allowFontOcr) {
             ocr = runCatching { com.stuteam.secura.capture.GuideOcr(service) { evaluateNow() } }.getOrNull()
+        }
+        if (Build.VERSION.SDK_INT >= 30 && allowFontOcr && guideId in setOf("wx_font_size", "transit_qr")) {
+            tabs = runCatching { com.stuteam.secura.capture.WechatTabReader(service) { evaluateNow() } }.getOrNull()
         }
         ensureScreenReceiverRegistered()
         val preferred = GuidePracticeLevelStore.loadSaved(service, guideId)
@@ -148,6 +152,8 @@ class GuideSessionController(
                     handler.removeCallbacksAndMessages(null)
                     if (Build.VERSION.SDK_INT >= 30) ocr?.close()
                     ocr = null
+                    if (Build.VERSION.SDK_INT >= 30) tabs?.close()
+                    tabs = null
                     unregisterScreenReceiver()
                     removeOverlayViews()
                     onClosed()
@@ -189,8 +195,13 @@ class GuideSessionController(
         if (undo.active) return
         val p = policy ?: return
         if (p.stopped) return
+        if (Build.VERSION.SDK_INT >= 30 && event.packageName?.toString() != service.packageName &&
+            (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED)) tabs?.invalidate()
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString().orEmpty()
+            if (Build.VERSION.SDK_INT >= 30 && pkg != service.packageName)
+                tabs?.windowChanged(pkg, event.className?.toString().orEmpty())
             // 工具条自己的窗口事件不能清掉目标页的操作前快照。
             val mapKeyboard = p.engine.guide?.id == "map_nav_home" && pkg.isNotBlank() &&
                 pkg !in p.targetPackages && pkg == android.provider.Settings.Secure.getString(
@@ -274,8 +285,21 @@ class GuideSessionController(
             else -> raw
         }
         val snap = if (pkg == "com.ss.android.ugc.aweme") captured.copy(mediaVolume = readMediaVolume()) else captured
-        val screen = screenRect()
         val step = p.engine.currentStep
+        val screen = if (Build.VERSION.SDK_INT >= 30 && pkg == "com.tencent.mm") {
+            val bounds = wm.currentWindowMetrics.bounds
+            ScreenRect(0, 0, bounds.width(), bounds.height())
+        } else screenRect()
+        if (Build.VERSION.SDK_INT >= 30 && tabs != null && pkg == "com.tencent.mm" && step != null &&
+            step.id in com.stuteam.secura.capture.WechatTabs.steps &&
+            p.engine.state in setOf(LessonState.WAITING_ACTION, LessonState.CORRECTING) &&
+            snap.nodes.none { it.password || it.text.isNotBlank() || it.desc.isNotBlank() }) {
+            val found = tabs?.read(step.id, screen.right, screen.bottom).orEmpty()
+            if (found.isNotEmpty()) {
+                p.onPageSnapshot(snap.copy(nodes = found), screen)
+                return
+            }
+        }
         val enriched = if (Build.VERSION.SDK_INT >= 30 && step != null && !undo.active &&
             p.engine.state == LessonState.WAITING_ACTION) ocr?.enrich(step, snap, screen) else null
         p.onPageSnapshot(enriched ?: snap, screen)
@@ -321,9 +345,9 @@ class GuideSessionController(
 
     // 窗口坐标使用物理左上角，不能按 RTL 方向反转。
     @android.annotation.SuppressLint("RtlHardcoded")
-    private fun createOverlayViews(useShield: Boolean) {
+    private fun createOverlayViews() {
         removeOverlayViews()
-        if (useShield) shield.attach()
+        shield.attach()
         val border = GradientDrawable().apply {
             setColor(android.graphics.Color.TRANSPARENT)
             setStroke(dp(3), android.graphics.Color.parseColor("#2E7D32"))
@@ -335,7 +359,12 @@ class GuideSessionController(
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
+        }
         wm.addView(box, boxLp)
         boxView = box
 
@@ -477,22 +506,24 @@ class GuideSessionController(
                 barView?.let { runCatching { wm.updateViewLayout(it, lp) } }
             }
         }
+        // 自选终点、自由输入等步骤要保留其它合法操作，不能用单孔锁住。
         val guarded = view.step?.action?.overlayTouchMode ==
-            com.stuteam.secura.recognize.usageguide.model.OverlayTouchMode.SHIELD_OUTSIDE_HOLE
+            com.stuteam.secura.recognize.usageguide.model.OverlayTouchMode.SHIELD_OUTSIDE_HOLE ||
+            view.step?.id in setOf("take_photo", "view_photo")
         shield.show(snap?.takeIf {
             guarded && !terminal && p.overlayVisible && p.engine.resolution?.pageMatched == true &&
                 p.engine.resolution?.targetFound == true && p.engine.resolution?.stepId == view.step?.id
         })
-        if (terminal || !p.overlayVisible || snap == null) {
+        if (terminal || !p.overlayVisible || snap == null || p.engine.resolution?.stepId != view.step?.id) {
             box.visibility = View.GONE
         } else {
-            val width = (snap.targetRight - snap.targetLeft + dp(12)).coerceIn(dp(32), service.resources.displayMetrics.widthPixels)
-            val height = (snap.targetBottom - snap.targetTop + dp(12)).coerceIn(dp(32), service.resources.displayMetrics.heightPixels)
+            val width = (snap.targetRight - snap.targetLeft).coerceAtLeast(1)
+            val height = (snap.targetBottom - snap.targetTop).coerceAtLeast(1)
             box.layoutParams.width = width
             box.layoutParams.height = height
             (box.layoutParams as? WindowManager.LayoutParams)?.let { params ->
-                params.x = (snap.targetLeft - dp(6)).coerceAtLeast(0)
-                params.y = (snap.targetTop - dp(6)).coerceAtLeast(0)
+                params.x = snap.targetLeft.coerceAtLeast(0)
+                params.y = snap.targetTop.coerceAtLeast(0)
                 runCatching { wm.updateViewLayout(box, params) }
             }
             box.visibility = View.VISIBLE

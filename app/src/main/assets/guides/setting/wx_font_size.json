@@ -38,10 +38,9 @@
           "packages": [
             "com.tencent.mm"
           ],
-          "allTexts": [
-            "收藏",
-            "设置"
-          ]
+          "allTexts": ["设置"],
+          "anyTexts": ["收藏", "朋友圈", "表情"],
+          "forbiddenTexts": ["通用", "账号与安全"]
         }
       },
       "timeoutMs": 45000,
@@ -56,10 +55,9 @@
         "packages": [
           "com.tencent.mm"
         ],
-        "allTexts": [
-          "收藏",
-          "设置"
-        ]
+        "allTexts": ["设置"],
+        "anyTexts": ["收藏", "朋友圈", "表情"],
+        "forbiddenTexts": ["通用", "账号与安全"]
       },
       "target": {
         "texts": [

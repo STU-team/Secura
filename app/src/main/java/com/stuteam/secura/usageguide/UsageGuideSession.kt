@@ -148,7 +148,6 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var lastContactAutoAt = 0L
     private var practiceLevel = 1
     private var stepShownAt = 0L
-    private var contactHiddenClickRect: Rect? = null
     private var wireless: WirelessPractice? = null
     private var fontScaleAtStart: Float? = null
     private var pendingFrame: PageSnapshot? = null
@@ -160,7 +159,6 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var prevButton: TextView? = null
     private var riskOverlayView: View? = null
     private var lastRenderedHint = ""
-    private var revealUntil = 0L
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -170,11 +168,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
     }
 
-    fun start(guideId: String, levelCode: Int = 1) {
+    private var tabReader: com.stuteam.secura.capture.WechatTabReader? = null
+
+    fun start(guideId: String, levelCode: Int = 1, allowTabOcr: Boolean = false) {
         if (!UsageGuideSteps.hasSteps(guideId)) return
         practiceLevel = GuidePracticeLevel.fromCode(levelCode).code
         stepShownAt = android.os.SystemClock.uptimeMillis()
-        contactHiddenClickRect = null
         GuardController.exit()
         if (isActive || undo.active) release()
         val isWireless = ColorOsWirelessProfile.handles(guideId)
@@ -205,6 +204,11 @@ class UsageGuideSession(private val service: AccessibilityService) {
             }
             guide
         } else null
+        if (android.os.Build.VERSION.SDK_INT >= 30 && allowTabOcr && contactGuide?.targetPackage == "com.tencent.mm") {
+            tabReader = runCatching {
+                com.stuteam.secura.capture.WechatTabReader(service) { if (isActive) refreshFrame() }
+            }.getOrNull()
+        }
         fontScaleAtStart = if (guideId == "sys_font_size") fontScale() else null
         pendingFrame = null
         confirmClickedAt = null
@@ -246,6 +250,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
         if (!isActive) return
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg == service.packageName) return
+        if (android.os.Build.VERSION.SDK_INT >= 30 &&
+            (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED)) tabReader?.invalidate()
         val guide = settingsGuide
         if (guide != null) {
             if (pkg != guide.targetPackage) return
@@ -301,7 +308,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 }
                 val clicked = Rect()
                 event.source?.getBoundsInScreen(clicked)
-                val target = lastTarget ?: contactHiddenClickRect
+                val target = lastTarget
                 if (!clicked.isEmpty && target != null &&
                     target.contains(clicked.centerX(), clicked.centerY())
                 ) {
@@ -351,7 +358,6 @@ class UsageGuideSession(private val service: AccessibilityService) {
         removeWindows()
         pendingFrame = null
         confirmClickedAt = null
-        contactHiddenClickRect = null
         visibleSettingsStep = null
         wireless = null
         completion.reset()
@@ -366,6 +372,8 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     fun release() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) tabReader?.close()
+        tabReader = null
         undo.clear()
         completion.reset()
         visibleSettingsStep = null
@@ -376,7 +384,6 @@ class UsageGuideSession(private val service: AccessibilityService) {
         confirmClickedAt = null
         settingsGuide = null
         contactGuide = null
-        contactHiddenClickRect = null
         practiceLevel = 1
         wireless = null
     }
@@ -528,14 +535,14 @@ class UsageGuideSession(private val service: AccessibilityService) {
         lastRenderedHint = hint
         lastTarget = target
         touchHoles = listOfNotNull(target, extra)
-        shieldActive = shield
+        shieldActive = shield && touchHoles.isNotEmpty()
         val chosenBarTop = positionBar(target)
         val barH = if ((barView?.height ?: 0) > 0) barView!!.height else dp(60)
         val instruction = instructionView
         if (instruction != null && instruction.text.toString() != hint) instruction.text = hint
-        canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview, instruction != null)
+        canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview, instruction != null, shieldActive)
         canvasView?.setGesture(gesture)
-        updateTouchShields(touchHoles, shield)
+        updateTouchShields(touchHoles, shieldActive)
     }
 
     private fun ensureWindows() {
@@ -549,6 +556,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT
             )
+            if (android.os.Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0)
+            if (android.os.Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             windowManager.addView(overlay, lp)
             canvasView = overlay
             overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -709,7 +719,6 @@ class UsageGuideSession(private val service: AccessibilityService) {
         barLp = null
         riskOverlayView?.let { runCatching { windowManager.removeView(it) } }
         riskOverlayView = null
-        revealUntil = 0L
         lastRenderedHint = ""
         nextButton = null
         prevButton = null
@@ -736,7 +745,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             val params = WindowManager.LayoutParams(
                 1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+            ).apply {
+                gravity = Gravity.TOP or Gravity.LEFT
+                if (android.os.Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                if (android.os.Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
+            }
             windowManager.addView(blocker, params)
             touchShields.add(blocker to params)
         }
@@ -949,7 +963,6 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun refreshContactGuide(guide: UsageGuide, root: AccessibilityNodeInfo?, pkg: String) {
-        contactHiddenClickRect = null
         if (root == null) {
             setRiskOverlay(null)
             renderStep(null, "正在识别当前页面", false)
@@ -1007,11 +1020,28 @@ class UsageGuideSession(private val service: AccessibilityService) {
             return
         }
         val screenW = service.resources.displayMetrics.widthPixels
-        val screenH = service.resources.displayMetrics.heightPixels
+        val screenH = if (android.os.Build.VERSION.SDK_INT >= 30 && pkg == "com.tencent.mm")
+            windowManager.currentWindowMetrics.bounds.height() else service.resources.displayMetrics.heightPixels
         val screen = ScreenRect(0, 0, screenW, screenH)
+        var step = guide.steps[contactStepIndex.coerceIn(0, guide.steps.lastIndex)]
+        val needsTabOcr = pkg == "com.tencent.mm" && nodes.none { it.text.isNotBlank() || it.desc.isNotBlank() }
+        if (needsTabOcr) {
+            if (android.os.Build.VERSION.SDK_INT >= 30)
+                nodes.addAll(tabReader?.read(step.id, screenW, screenH).orEmpty())
+            if (step.id == "open_contacts" && nodes.any { it.selected && it.text == "通讯录" }) {
+                setRiskOverlay(null)
+                val next = guide.steps.getOrNull(contactStepIndex + 1)
+                renderStep(null, next?.hintShort ?: "已到通讯录", false)
+                return
+            }
+            if (nodes.none { it.text.isNotBlank() }) {
+                setRiskOverlay(null)
+                renderStep(null, "暂时看不清，请回微信首页", false)
+                return
+            }
+        }
         val snapshot = PageSnapshot(pkg, nodes)
         val matcher = PageStepMatcher
-        var step = guide.steps[contactStepIndex.coerceIn(0, guide.steps.lastIndex)]
         var result = matcher.resolve(guide.id, step, snapshot, screen)
         val now = android.os.SystemClock.uptimeMillis()
         val succ = step.success
@@ -1053,16 +1083,11 @@ class UsageGuideSession(private val service: AccessibilityService) {
         setRiskOverlay(null)
         val overlayMode = GuideOverlayMode.decide(false, step.action?.overlayTouchMode?.name)
         val targetRect = result.targetRect?.let { Rect(it.left, it.top, it.right, it.bottom) }
-        val shield = overlayMode == GuideOverlayMode.SHIELD_HOLE && targetRect != null
-        val elapsed = now - stepShownAt
-        val hideBox = now > revealUntil &&
-            ((practiceLevel == 2 && elapsed < 8000L) || (practiceLevel == 3 && elapsed < 25000L))
-        if (hideBox) {
-            contactHiddenClickRect = targetRect
-            renderStep(null, step.hintShort, false)
-        } else {
-            renderStep(targetRect, step.hintShort, shield, gesture = buildGesture(step, result, targetRect))
-        }
+        val shield = targetRect != null && (overlayMode == GuideOverlayMode.SHIELD_HOLE ||
+            step.id == "open_dialpad" || step.id == "tap_forward_menu")
+        val hint = if (practiceLevel == 1) step.hintFull else step.hintShort
+        // 避免手势动画盖住下一帧要识别的文字。
+        renderStep(targetRect, hint, shield, gesture = if (needsTabOcr) null else buildGesture(step, result, targetRect))
     }
 
     private fun buildGesture(
@@ -1111,7 +1136,6 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun repeatCurrentHint() {
-        revealUntil = android.os.SystemClock.uptimeMillis() + 4000L
         refreshFrame()
         if (lastRenderedHint.isNotBlank()) barView?.announceForAccessibility(lastRenderedHint)
     }
@@ -1249,6 +1273,7 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
     private var barBottomScreen: Int = 0
     private var previewOnly: Rect? = null
     private var strongHighlight = false
+    private var dimOutside = false
     private var gestureSpec: GestureSpec? = null
     private var gestureStartAt = android.os.SystemClock.uptimeMillis()
     private val gestureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1298,9 +1323,9 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         super.onDetachedFromWindow()
     }
 
-    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?, strong: Boolean) {
+    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?, strong: Boolean, dim: Boolean) {
         if (targets == newTargets && hint == newHint && barTopScreen == barTopY &&
-            barBottomScreen == barBottomY && previewOnly == preview && strongHighlight == strong
+            barBottomScreen == barBottomY && previewOnly == preview && strongHighlight == strong && dimOutside == dim
         ) return
         targets = newTargets.map { Rect(it) }
         hint = newHint
@@ -1308,6 +1333,7 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         barBottomScreen = barBottomY
         previewOnly = preview?.let { Rect(it) }
         strongHighlight = strong
+        dimOutside = dim
         invalidate()
     }
 
@@ -1319,16 +1345,12 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
 
         val loc = IntArray(2)
         getLocationOnScreen(loc)
-        val pad = if (strongHighlight) 0f else 8f * density
-        val holes = targets.map {
-            RectF(it.left - loc[0] - pad, it.top - loc[1] - pad,
-                it.right - loc[0] + pad, it.bottom - loc[1] + pad)
-        }
+        val holes = targets.map { RectF(it).apply { offset(-loc[0].toFloat(), -loc[1].toFloat()) } }
         canvas.save()
         holes.forEach { canvas.clipOutRect(it) }
         val preview = previewOnly?.let { RectF(it).apply { offset(-loc[0].toFloat(), -loc[1].toFloat()) } }
         preview?.let { canvas.clipOutRect(it) }
-        canvas.drawRect(0f, 0f, w, h, maskPaint)
+        if (dimOutside && holes.isNotEmpty()) canvas.drawRect(0f, 0f, w, h, maskPaint)
         canvas.restore()
         borderPaint.color = if (strongHighlight) Color.parseColor("#007748") else Color.parseColor("#2F6B52")
         borderPaint.strokeWidth = (if (strongHighlight) 5f else 3.5f) * density

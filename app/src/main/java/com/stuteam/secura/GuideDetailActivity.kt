@@ -142,9 +142,11 @@ class GuideDetailActivity : AppCompatActivity() {
                 marginLp(top = 2, bottom = 8)
             )
         }
-        if (item.id == "wx_font_size" && android.os.Build.VERSION.SDK_INT >= 30 && canResolveLaunchIntent()) {
+        if ((item.id.startsWith("wx_") && item.id != "wx_answer_call" || item.id == "transit_qr") &&
+            android.os.Build.VERSION.SDK_INT >= 30 && canResolveLaunchIntent()) {
             content.addView(android.widget.CheckBox(this).apply {
-                text = "这次允许在微信设置页截图找文字（仅在手机处理，不保存）"
+                text = if (item.id == "wx_font_size") "本次允许截图识别微信底栏、「我」和设置菜单（仅本机处理，不保存）"
+                    else "本次允许截图识别微信底栏（仅本机处理，不保存）"
                 textSize = 17f
                 isChecked = allowFontOcr
                 setOnCheckedChangeListener { _, checked -> allowFontOcr = checked }
@@ -285,7 +287,7 @@ class GuideDetailActivity : AppCompatActivity() {
                 return
             }
         } else {
-            service.startUsageGuide(item.id, selectedLevel.code)
+            service.startUsageGuide(item.id, selectedLevel.code, allowFontOcr)
         }
         GuidePracticeLevelStore.save(this, item.id, selectedLevel)
         finish()

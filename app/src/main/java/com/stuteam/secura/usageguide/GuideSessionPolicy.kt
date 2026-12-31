@@ -218,7 +218,7 @@ class GuideSessionPolicy(
 
     private fun currentSnap(): StepResolutionSnapshot? {
         if (activeRecoveryMessage != null) return null
-        if (lastScaffoldDecision?.highlightVisible == false) return null
+        // 练习难度只调节讲解，可靠目标始终保持可见。
         val r = engine.resolution?.targetRect ?: return null
         // C-18 铁律：空矩形或非法矩形绝不返回给渲染层画高亮
         if (r.right <= r.left || r.bottom <= r.top) return null
@@ -509,6 +509,15 @@ class GuideSessionPolicy(
             pendingCoreSignal = null
         }
         val resolution = PageStepMatcher.resolve(g.id, step, snapshot, screen)
+        if (!resolution.blocked && step.id == "transit_qr_discover" &&
+            snapshot.nodes.any { it.selected && it.text == "发现" } &&
+            snapshot.nodes.none { it.text == "小程序" }
+        ) {
+            activeRecoveryMessage = "已到发现，请找小程序"
+            pendingCoreSignal = null
+            engine.onResolution(resolution.copy(targetFound = false, targetRect = null))
+            return
+        }
         if (!resolution.blocked && g.id in setOf("wx_font_size", "transit_qr") &&
             snapshot.nodes.none { node ->
                 val r = node.bounds
@@ -519,7 +528,11 @@ class GuideSessionPolicy(
         ) {
             activeRecoveryMessage = "微信页面暂时读不到，请返回后重试"
             pendingCoreSignal = null
-            beforeSnapshot = null
+            // OCR 异步等候时只保留已验证的固定菜单数据，避免丢掉上一步依据。
+            if (g.id != "wx_font_size" || beforeSnapshot?.nodes?.any {
+                    it.text !in setOf("微信","通讯录","发现","我","收藏","朋友圈","表情","设置","通用","字体大小") ||
+                        it.desc.isNotEmpty()
+                } == true) beforeSnapshot = null
             engine.onResolution(resolution.copy(targetFound = false, targetRect = null))
             return
         }

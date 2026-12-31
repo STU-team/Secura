@@ -4,8 +4,8 @@ import android.content.Context
 
 enum class GuidePracticeLevel(val code: Int, val label: String, val hintLine: String) {
     L1(1, "带着做", "圈出按钮跟着点"),
-    L2(2, "少提示", "先给短句8秒后再圈"),
-    L3(3, "自己试", "先不圈自己试着点");
+    L2(2, "少提示", "看高亮，先听简短提示"),
+    L3(3, "自己试", "看高亮，自己试着做");
 
     companion object {
         fun fromCode(code: Int): GuidePracticeLevel = entries.firstOrNull { it.code == code } ?: L1

@@ -8,7 +8,7 @@ import android.view.View
 import android.view.WindowManager
 import com.stuteam.secura.guide.GuideTouchRegions
 
-/** 先添加透明拦截区，再添加退出栏。没有可靠目标、暂停或离开目标包时立即放行。 */
+/** 先添加半透明拦截区，再添加退出栏。没有可靠目标、暂停或离开目标包时立即放行。 */
 internal class PracticeTouchShield(
     private val service: AccessibilityService,
     private val manager: WindowManager
@@ -22,6 +22,7 @@ internal class PracticeTouchShield(
         try {
             repeat(4) {
                 val view = View(service).apply {
+                    setBackgroundColor(android.graphics.Color.parseColor("#991C221E"))
                     isClickable = true
                     visibility = View.GONE
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -49,7 +50,8 @@ internal class PracticeTouchShield(
     fun show(target: StepResolutionSnapshot?) {
         if (target == null || blocks.isEmpty()) return hide()
         val dm = service.resources.displayMetrics
-        val area = Rect(0,0,dm.widthPixels,dm.heightPixels)
+        val area = if (android.os.Build.VERSION.SDK_INT >= 30) manager.currentWindowMetrics.bounds
+            else Rect(0, 0, dm.widthPixels, dm.heightPixels)
         val hole = Rect(target.targetLeft,target.targetTop,target.targetRight,target.targetBottom)
         if (!hole.intersect(area) || hole.isEmpty) return hide()
         val pieces = GuideTouchRegions.split(area,hole)
