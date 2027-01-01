@@ -97,9 +97,7 @@
         ]
       },
       "target": [
-        { "descs": ["更多功能按钮"], "regionHint": "TOP_RIGHT" },
-        { "descs": ["更多"], "regionHint": "TOP_RIGHT" },
-        { "resourceIds": ["com.tencent.mm:id/toolbar_right_action"], "regionHint": "TOP_RIGHT" }
+        { "descs": ["更多功能按钮", "更多", "加号"], "regionHint": "BOTTOM_RIGHT" }
       ],
       "action": {
         "type": "TAP",
@@ -113,8 +111,8 @@
         }
       },
       "timeoutMs": 15000,
-      "hintFull": "点右上角的加号",
-      "hintShort": "点右上角的加号",
+      "hintFull": "点聊天框右侧的加号",
+      "hintShort": "点聊天框右侧的加号",
       "onWrong": "STAY_CURRENT_STEP"
     },
     {
@@ -125,8 +123,8 @@
         "allTexts": ["语音通话"]
       },
       "target": [
-        { "texts": ["语音通话"] },
-        { "descs": ["语音通话"] }
+        { "texts": ["语音通话"], "regionHint": "BOTTOM" },
+        { "descs": ["语音通话"], "regionHint": "BOTTOM" }
       ],
       "action": {
         "type": "TAP",

@@ -145,8 +145,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var settingsGuide: UsageGuide? = null
     private var contactGuide: UsageGuide? = null
     private var contactStepIndex = 0
-    private var videoSearchWindow = false
-    private var videoLauncher = false
+    private var wechatSearchWindow = false
+    private var wechatLauncher = false
+    private var wechatActionStep: String? = null
+    private var wechatConfirm = false
     private var lastContactAutoAt = 0L
     private var practiceLevel = 1
     private var stepShownAt = 0L
@@ -217,8 +219,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
         steps = UsageGuideSteps.stepsFor(guideId)
         stepIndex = 0
         contactStepIndex = 0
-        videoLauncher = false
-        videoSearchWindow = false
+        wechatLauncher = false
+        wechatSearchWindow = false
+        wechatActionStep = null
+        wechatConfirm = false
         missTicks = 0
         lastAdvanceAt = 0L
         isActive = true
@@ -283,17 +287,26 @@ class UsageGuideSession(private val service: AccessibilityService) {
         contactGuide?.let { cg ->
             val allowed = cg.steps.flatMap { it.page.packages }.toSet()
             if (pkg !in allowed) return
-            if (cg.id == "wx_video_call") {
+            if (cg.id in WechatPractice.courses) {
+                if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                    val step = cg.steps[contactStepIndex].id
+                    if (step in setOf("pick_and_send_photo", "confirm_forward_send", "confirm_send_location")) {
+                        val rect = Rect()
+                        event.source?.getBoundsInScreen(rect)
+                        if (!rect.isEmpty && lastTarget?.contains(rect.centerX(), rect.centerY()) == true)
+                            wechatActionStep = step
+                    }
+                }
                 if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                     val name = event.className?.toString()
-                    if (name?.startsWith("com.tencent.mm.") == true) videoLauncher = name == "com.tencent.mm.ui.LauncherUI"
-                    if (name == "com.tencent.mm.plugin.fts.ui.FTSMainUI") {
-                        videoSearchWindow = true
+                    if (name?.startsWith("com.tencent.mm.") == true) wechatLauncher = name == "com.tencent.mm.ui.LauncherUI"
+                    if (cg.id in WechatPractice.searchCourses && name == "com.tencent.mm.plugin.fts.ui.FTSMainUI") {
+                        wechatSearchWindow = true
                         contactStepIndex = 2
                         stepShownAt = SystemClock.uptimeMillis()
                     } else if (name?.startsWith("com.tencent.mm.") == true) {
-                        if (videoSearchWindow && name == "com.tencent.mm.ui.LauncherUI") contactStepIndex = 0
-                        videoSearchWindow = false
+                        if (wechatSearchWindow && name == "com.tencent.mm.ui.LauncherUI") contactStepIndex = 0
+                        wechatSearchWindow = false
                     }
                 }
                 // 点击只触发复核，不能把打开面板算成已经拨号。
@@ -420,7 +433,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
             return
         }
         if (contactGuide != null) {
-            if (contactGuide?.id == "wx_video_call") return
+            if (contactGuide?.id in WechatPractice.courses) {
+                if (wechatConfirm && service.rootInActiveWindow?.packageName?.toString() == "com.tencent.mm") finishGuide()
+                return
+            }
             val now = android.os.SystemClock.uptimeMillis()
             if (now - lastAdvanceAt < 650L) return
             lastAdvanceAt = now
@@ -462,6 +478,8 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
         if (contactGuide != null) {
             val cg = contactGuide!!
+            wechatActionStep = null
+            wechatConfirm = false
             val curId = cg.steps.getOrNull(contactStepIndex)?.id
             val routeBack = UsageGuideSteps.contactClickRoutes[cg.id].orEmpty()
                 .firstOrNull { it.toStepId == curId }
@@ -997,9 +1015,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
             renderStep(null, "请回到刚才的应用", false)
             return
         }
-        if (guide.id == "wx_video_call") {
+        if (guide.id in WechatPractice.courses) {
+            wechatConfirm = false
             nextButton?.visibility = View.GONE
-            if (videoSearchWindow) {
+            if (wechatSearchWindow) {
                 setRiskOverlay(null)
                 renderStep(null, "请自己搜索并选择家人", false)
                 return
@@ -1014,9 +1033,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 passwordVisible = true
                 return
             }
-            val video = guide.id == "wx_video_call"
-            val text = if (!video) node.text?.toString().orEmpty() else if (node.isEditable) "" else VideoPractice.label(node.text)
-            val desc = if (!video) node.contentDescription?.toString().orEmpty() else if (node.isEditable) "" else VideoPractice.label(node.contentDescription)
+            val wechat = guide.id in WechatPractice.courses
+            val text = if (!wechat) node.text?.toString().orEmpty() else if (node.isEditable) "" else WechatPractice.label(node.text)
+            val desc = if (!wechat) node.contentDescription?.toString().orEmpty() else if (node.isEditable) "" else WechatPractice.label(node.contentDescription)
             if (node.isVisibleToUser && (text.isNotBlank() || desc.isNotBlank() || node.className != null)) {
                 val r = Rect()
                 node.getBoundsInScreen(r)
@@ -1056,15 +1075,15 @@ class UsageGuideSession(private val service: AccessibilityService) {
             windowManager.currentWindowMetrics.bounds.height() else service.resources.displayMetrics.heightPixels
         val screen = ScreenRect(0, 0, screenW, screenH)
         var step = guide.steps[contactStepIndex.coerceIn(0, guide.steps.lastIndex)]
-        val video = guide.id == "wx_video_call"
-        val needsTabOcr = pkg == "com.tencent.mm" && (!video || videoLauncher) &&
+        val wechat = guide.id in WechatPractice.courses
+        val needsTabOcr = pkg == "com.tencent.mm" && (!wechat || wechatLauncher) &&
             nodes.none { it.text.isNotBlank() || it.desc.isNotBlank() }
         if (needsTabOcr) {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
-                val tabStep = if (video && step.id == "open_search") "open_contacts" else step.id
-                nodes.addAll(tabReader?.read(tabStep, screenW, screenH, video).orEmpty())
+                val tabStep = if (wechat && step.id == "open_search") "open_contacts" else step.id
+                nodes.addAll(tabReader?.read(tabStep, screenW, screenH, guide.id in WechatPractice.searchCourses).orEmpty())
             }
-            if (video && step.id in setOf("open_contacts", "open_search") &&
+            if (guide.id in WechatPractice.searchCourses && step.id in setOf("open_contacts", "open_search") &&
                 nodes.any { it.text == "通讯录" && it.selected }) {
                 contactStepIndex = 1
                 val icon = nodes.singleOrNull { it.desc == "搜索" }?.bounds
@@ -1079,7 +1098,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 renderStep(null, next?.hintShort ?: "已到通讯录", false)
                 return
             }
-            if (guide.id == "wx_video_call" && step.id == "pick_contact") {
+            if (wechat && step.id == "pick_contact") {
                 setRiskOverlay(null)
                 renderStep(null, "请自己搜索并选择家人", false)
                 return
@@ -1091,16 +1110,31 @@ class UsageGuideSession(private val service: AccessibilityService) {
             }
         }
         val snapshot = PageSnapshot(pkg, nodes)
-        if (video) {
-            val frame = VideoPractice.resolve(guide, contactStepIndex, snapshot, screen)
+        if (wechat) {
+            if (step.id == "hold_to_talk" && nodes.any { it.text == "松开发送" || it.desc == "松开发送" })
+                wechatActionStep = step.id
+            val cancelled = setOf("松开取消","取消发送","说话时间太短","发送失败")
+            if (nodes.any { it.text in cancelled || it.desc in cancelled })
+                wechatActionStep = null
+            val frame = WechatPractice.resolve(guide, contactStepIndex, snapshot, screen, wechatActionStep == step.id)
             setRiskOverlay(frame.risk)
             if (frame.risk != null) return
             if (frame.done) return finishGuide(keepForeground = true)
+            if (contactStepIndex != frame.step) {
+                stepShownAt = SystemClock.uptimeMillis()
+                wechatActionStep = null
+            }
+            wechatConfirm = frame.confirm
+            if (frame.confirm) {
+                nextButton?.text = "已发送"
+                nextButton?.visibility = View.VISIBLE
+            }
             contactStepIndex = frame.step
             val current = guide.steps[frame.step]
             val target = frame.target?.let { Rect(it.left, it.top, it.right, it.bottom) }
             val hint = frame.hint ?: if (practiceLevel == 1) current.hintFull else current.hintShort
-            renderStep(target, hint, target != null)
+            val shield = target != null && current.action?.overlayTouchMode?.name == "SHIELD_OUTSIDE_HOLE"
+            renderStep(target, hint, shield)
             return
         }
         val matcher = PageStepMatcher

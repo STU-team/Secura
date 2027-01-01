@@ -122,8 +122,8 @@
         "allTexts": ["按住说话"]
       },
       "target": [
-        { "texts": ["按住说话"] },
-        { "descs": ["按住说话"] }
+        { "texts": ["按住说话"], "regionHint": "BOTTOM" },
+        { "descs": ["按住说话"], "regionHint": "BOTTOM" }
       ],
       "action": {
         "type": "LONG_PRESS",

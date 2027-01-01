@@ -114,7 +114,7 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
         it.packageName?.toString() == "com.tencent.mm" && !it.isPassword
     } == true
 
-    fun read(step: String, width: Int, height: Int, video: Boolean = false): List<PageNode> {
+    fun read(step: String, width: Int, height: Int, searchContacts: Boolean = false): List<PageNode> {
         if (closed || step !in WechatTabs.steps || width >= height || !foreground()) {
             invalidate()
             return emptyList()
@@ -178,7 +178,7 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                             }
                             val nav = crop(0, stripTop, width, height - stripTop)
                             active = selectedColumn(nav)
-                            if (video && selectedContacts && active == 1 && now < expires) {
+                            if (searchContacts && selectedContacts && active == 1 && now < expires) {
                                 // 蒙版已显示时，只在上次高亮框内复核图形，排除描边和灰色背景。
                                 val old = words.singleOrNull { it.desc == "搜索" }?.bounds
                                 val inset = width / 70
@@ -276,7 +276,7 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                                 .mapIndexed { index, node -> node.copy(selected = index == active) }
                             selectedMe = active == 3 && words.isNotEmpty()
                             selectedContacts = active == 1 && words.isNotEmpty()
-                            if (video && selectedContacts) search?.let { words = words + PageNode("", "搜索", true, it) }
+                            if (searchContacts && selectedContacts) search?.let { words = words + PageNode("", "搜索", true, it) }
                         }
                         expires = SystemClock.elapsedRealtime() + 2500
                         refresh()

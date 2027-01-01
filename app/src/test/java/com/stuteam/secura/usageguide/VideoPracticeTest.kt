@@ -15,7 +15,7 @@ class VideoPracticeTest {
     private fun item(text: String, x: Int, y: Int, desc: String = "", cls: String = "") =
         PageNode(text, desc, true, ScreenRect(x,y,x+72,y+72), className = cls)
     private fun frame(current: Int, vararg nodes: PageNode) =
-        VideoPractice.resolve(guide,current,PageSnapshot(guide.targetPackage,nodes.toList()),screen)
+        WechatPractice.resolve(guide,current,PageSnapshot(guide.targetPackage,nodes.toList()),screen)
 
     @Test fun followsPagesAndKeepsAudioAndVideoSeparate() {
         val contacts = item("通讯录",180,1480)
@@ -41,8 +41,8 @@ class VideoPracticeTest {
         assertFalse(frame(4,hang,item("免提",20,1280)).done)
         assertTrue(frame(4,hang,item("切换摄像头",80,800),item("静音",560,800)).done)
         assertNotNull(frame(4,hang.copy(password=true,text="")).risk)
-        assertEquals("", VideoPractice.label("模拟联系人甲"))
-        assertEquals("", VideoPractice.label("昨天的视频通话"))
+        assertEquals("", WechatPractice.label("模拟联系人甲"))
+        assertEquals("", WechatPractice.label("昨天的视频通话"))
     }
 
     @Test fun searchIconRejectsPlusDuplicatesAndMissingHandle() {
