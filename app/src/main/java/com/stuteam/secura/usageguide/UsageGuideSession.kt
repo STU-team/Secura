@@ -145,6 +145,8 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var settingsGuide: UsageGuide? = null
     private var contactGuide: UsageGuide? = null
     private var contactStepIndex = 0
+    private var videoSearchWindow = false
+    private var videoLauncher = false
     private var lastContactAutoAt = 0L
     private var practiceLevel = 1
     private var stepShownAt = 0L
@@ -215,6 +217,8 @@ class UsageGuideSession(private val service: AccessibilityService) {
         steps = UsageGuideSteps.stepsFor(guideId)
         stepIndex = 0
         contactStepIndex = 0
+        videoLauncher = false
+        videoSearchWindow = false
         missTicks = 0
         lastAdvanceAt = 0L
         isActive = true
@@ -279,6 +283,23 @@ class UsageGuideSession(private val service: AccessibilityService) {
         contactGuide?.let { cg ->
             val allowed = cg.steps.flatMap { it.page.packages }.toSet()
             if (pkg !in allowed) return
+            if (cg.id == "wx_video_call") {
+                if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                    val name = event.className?.toString()
+                    if (name?.startsWith("com.tencent.mm.") == true) videoLauncher = name == "com.tencent.mm.ui.LauncherUI"
+                    if (name == "com.tencent.mm.plugin.fts.ui.FTSMainUI") {
+                        videoSearchWindow = true
+                        contactStepIndex = 2
+                        stepShownAt = SystemClock.uptimeMillis()
+                    } else if (name?.startsWith("com.tencent.mm.") == true) {
+                        if (videoSearchWindow && name == "com.tencent.mm.ui.LauncherUI") contactStepIndex = 0
+                        videoSearchWindow = false
+                    }
+                }
+                // 点击只触发复核，不能把打开面板算成已经拨号。
+                scheduleSoon()
+                return
+            }
             if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
                 val curStep = cg.steps.getOrNull(contactStepIndex)
                 val routes = UsageGuideSteps.contactClickRoutes[cg.id].orEmpty()
@@ -399,6 +420,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             return
         }
         if (contactGuide != null) {
+            if (contactGuide?.id == "wx_video_call") return
             val now = android.os.SystemClock.uptimeMillis()
             if (now - lastAdvanceAt < 650L) return
             lastAdvanceAt = now
@@ -467,7 +489,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         handler.postDelayed(tickRunnable, 120L)
     }
 
-    private fun finishGuide() {
+    private fun finishGuide(keepForeground: Boolean = false) {
         val finishedId = settingsGuide?.id ?: contactGuide?.id
         if (finishedId != null) {
             LearningLocalStore.progressStore(service).recordCompletion(
@@ -475,6 +497,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             )
         }
         release()
+        if (keepForeground) return
         val home = Intent(service, MainActivity::class.java).addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         )
@@ -974,6 +997,14 @@ class UsageGuideSession(private val service: AccessibilityService) {
             renderStep(null, "请回到刚才的应用", false)
             return
         }
+        if (guide.id == "wx_video_call") {
+            nextButton?.visibility = View.GONE
+            if (videoSearchWindow) {
+                setRiskOverlay(null)
+                renderStep(null, "请自己搜索并选择家人", false)
+                return
+            }
+        }
         val nodes = mutableListOf<PageNode>()
         var passwordVisible = false
         fun collect(node: AccessibilityNodeInfo?) {
@@ -983,8 +1014,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 passwordVisible = true
                 return
             }
-            val text = node.text?.toString().orEmpty()
-            val desc = node.contentDescription?.toString().orEmpty()
+            val video = guide.id == "wx_video_call"
+            val text = if (!video) node.text?.toString().orEmpty() else if (node.isEditable) "" else VideoPractice.label(node.text)
+            val desc = if (!video) node.contentDescription?.toString().orEmpty() else if (node.isEditable) "" else VideoPractice.label(node.contentDescription)
             if (node.isVisibleToUser && (text.isNotBlank() || desc.isNotBlank() || node.className != null)) {
                 val r = Rect()
                 node.getBoundsInScreen(r)
@@ -1024,14 +1056,32 @@ class UsageGuideSession(private val service: AccessibilityService) {
             windowManager.currentWindowMetrics.bounds.height() else service.resources.displayMetrics.heightPixels
         val screen = ScreenRect(0, 0, screenW, screenH)
         var step = guide.steps[contactStepIndex.coerceIn(0, guide.steps.lastIndex)]
-        val needsTabOcr = pkg == "com.tencent.mm" && nodes.none { it.text.isNotBlank() || it.desc.isNotBlank() }
+        val video = guide.id == "wx_video_call"
+        val needsTabOcr = pkg == "com.tencent.mm" && (!video || videoLauncher) &&
+            nodes.none { it.text.isNotBlank() || it.desc.isNotBlank() }
         if (needsTabOcr) {
-            if (android.os.Build.VERSION.SDK_INT >= 30)
-                nodes.addAll(tabReader?.read(step.id, screenW, screenH).orEmpty())
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val tabStep = if (video && step.id == "open_search") "open_contacts" else step.id
+                nodes.addAll(tabReader?.read(tabStep, screenW, screenH, video).orEmpty())
+            }
+            if (video && step.id in setOf("open_contacts", "open_search") &&
+                nodes.any { it.text == "通讯录" && it.selected }) {
+                contactStepIndex = 1
+                val icon = nodes.singleOrNull { it.desc == "搜索" }?.bounds
+                setRiskOverlay(null)
+                renderStep(icon?.let { Rect(it.left, it.top, it.right, it.bottom) },
+                    if (icon == null) "已到通讯录，找上方搜索" else "点放大镜搜索", icon != null)
+                return
+            }
             if (step.id == "open_contacts" && nodes.any { it.selected && it.text == "通讯录" }) {
                 setRiskOverlay(null)
                 val next = guide.steps.getOrNull(contactStepIndex + 1)
                 renderStep(null, next?.hintShort ?: "已到通讯录", false)
+                return
+            }
+            if (guide.id == "wx_video_call" && step.id == "pick_contact") {
+                setRiskOverlay(null)
+                renderStep(null, "请自己搜索并选择家人", false)
                 return
             }
             if (nodes.none { it.text.isNotBlank() }) {
@@ -1041,6 +1091,18 @@ class UsageGuideSession(private val service: AccessibilityService) {
             }
         }
         val snapshot = PageSnapshot(pkg, nodes)
+        if (video) {
+            val frame = VideoPractice.resolve(guide, contactStepIndex, snapshot, screen)
+            setRiskOverlay(frame.risk)
+            if (frame.risk != null) return
+            if (frame.done) return finishGuide(keepForeground = true)
+            contactStepIndex = frame.step
+            val current = guide.steps[frame.step]
+            val target = frame.target?.let { Rect(it.left, it.top, it.right, it.bottom) }
+            val hint = frame.hint ?: if (practiceLevel == 1) current.hintFull else current.hintShort
+            renderStep(target, hint, target != null)
+            return
+        }
         val matcher = PageStepMatcher
         var result = matcher.resolve(guide.id, step, snapshot, screen)
         val now = android.os.SystemClock.uptimeMillis()

@@ -79,12 +79,15 @@ class ContactGuideAssetsTest {
             "com.tencent.mm",
             node("妈妈", l = 120, t = 30, r = 240, b = 100),
             node("", l = 20, t = 1460, r = 580, b = 1540, cls = "android.widget.EditText"),
-            node("", desc = "更多功能按钮", l = 640, t = 30, r = 710, b = 100, clickable = true)
+            node("", desc = "更多", l = 640, t = 30, r = 710, b = 100, clickable = true),
+            node("", desc = "更多功能按钮", l = 640, t = 1450, r = 710, b = 1530, clickable = true)
         )
         val r3 = matcher.resolve(guide.id, guide.steps[3], chatPage, screen)
         assertTrue(r3.pageMatched)
         assertTrue(r3.targetFound)
         assertEquals(675, r3.targetRect!!.let { (it.left + it.right) / 2 })
+        assertEquals(1450, r3.targetRect!!.top)
+        assertFalse(matcher.resolve(guide.id, guide.steps[3], chatPage.copy(nodes = chatPage.nodes.dropLast(1)), screen).targetFound)
 
         val panel = chatPage.copy(nodes = chatPage.nodes + listOf(
             node("视频通话", l = 40, t = 1150, r = 180, b = 1230),

@@ -44,6 +44,7 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
     private var fontWindowId: Int? = null
     private var verifiedFontUntil = 0L
     private var anchors = emptyMap<String, Int>()
+    private var selectedContacts = false
     private var selectedMe = false
     private var busy = false
     private var closed = false
@@ -53,6 +54,7 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
     fun invalidate() {
         anchors = emptyMap()
         epoch++
+        selectedContacts = false
         selectedMe = false
         words = emptyList()
         expires = 0
@@ -112,7 +114,7 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
         it.packageName?.toString() == "com.tencent.mm" && !it.isPassword
     } == true
 
-    fun read(step: String, width: Int, height: Int): List<PageNode> {
+    fun read(step: String, width: Int, height: Int, video: Boolean = false): List<PageNode> {
         if (closed || step !in WechatTabs.steps || width >= height || !foreground()) {
             invalidate()
             return emptyList()
@@ -137,6 +139,7 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
         var top = stripTop
         var left = 0
         var track: WechatFontTrack.Reading? = null
+        var search: ScreenRect? = null
         var active = -1
         var menu = false
         val zoom = if (width <= 1080) 2 else 1
@@ -175,6 +178,21 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                             }
                             val nav = crop(0, stripTop, width, height - stripTop)
                             active = selectedColumn(nav)
+                            if (video && selectedContacts && active == 1 && now < expires) {
+                                // 蒙版已显示时，只在上次高亮框内复核图形，排除描边和灰色背景。
+                                val old = words.singleOrNull { it.desc == "搜索" }?.bounds
+                                val inset = width / 70
+                                val x = old?.let { it.left + inset } ?: (width * 2 / 3)
+                                val y = old?.let { it.top + inset } ?: (width / 12)
+                                val right = old?.let { it.right - inset } ?: width
+                                val bottom = old?.let { it.bottom - inset } ?: (y + width / 6)
+                                val part = crop(x, y, right - x, bottom - y)
+                                try {
+                                    val px = IntArray(part.width * part.height)
+                                    part.getPixels(px, 0, part.width, 0, 0, part.width, part.height)
+                                    search = ContactSearchIcon.find(px, part.width, part.height, x, y, width)
+                                } finally { part.recycle() }
+                            }
                             if (font && selectedMe && active == 3 && now < expires) {
                                 nav.recycle()
                                 menu = true
@@ -257,6 +275,8 @@ internal class WechatTabReader(private val service: AccessibilityService, privat
                             words = WechatTabs.match(candidates.distinctBy { it.text to (it.bounds.left * 4 / width) }, width, height)
                                 .mapIndexed { index, node -> node.copy(selected = index == active) }
                             selectedMe = active == 3 && words.isNotEmpty()
+                            selectedContacts = active == 1 && words.isNotEmpty()
+                            if (video && selectedContacts) search?.let { words = words + PageNode("", "搜索", true, it) }
                         }
                         expires = SystemClock.elapsedRealtime() + 2500
                         refresh()
