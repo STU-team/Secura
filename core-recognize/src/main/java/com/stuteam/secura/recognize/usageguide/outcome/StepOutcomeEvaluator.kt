@@ -27,6 +27,14 @@ data class StepActionEvidence(
 )
 
 object StepOutcomeEvaluator {
+    fun returnedFromWechatEditor(step: UsageGuideStep, before: PageSnapshot?, after: PageSnapshot, screen: ScreenRect): Boolean {
+        if (step.id != "wx_font_size_save" || before == null || before.packageName != "com.tencent.mm" ||
+            after.packageName != before.packageName || riskReason(before) != null || riskReason(after) != null) return false
+        val destination = (step.success as? SuccessCondition.PageMatch)?.page ?: return false
+        return PageStepMatcher.matchingNodes(step.page, before, screen) != null &&
+            PageStepMatcher.matchingNodes(destination, after, screen) != null
+    }
+
     /** before 由会话保存为当前步骤的操作前快照；动作事件只作辅助证据。 */
     fun evaluate(
         step: UsageGuideStep,
@@ -71,7 +79,27 @@ object StepOutcomeEvaluator {
         if (success is SuccessCondition.PageMatch) {
             val destinationBefore = PageStepMatcher.matchingNodes(success.page, before, screen)
             val destinationAfter = PageStepMatcher.matchingNodes(success.page, after, screen)
-            if (destinationBefore != null || destinationAfter == null) return StepOutcome.WAITING
+            if (step.id == "bus_query_direction" && step.action?.type == ActionType.INPUT_SELF) {
+                // 高德预选最近站，相邻站的到站提示可能完全一样。刷新时间不能算选站。
+                val detail = PageStepMatcher.matchingNodes(step.page, after, screen) ?: return StepOutcome.WAITING
+                val previous = selectedBusStation(beforeNodes)
+                val current = selectedBusStation(detail)
+                if (previous != null || current != null) {
+                    if (previous == null || current == null || previous == current) return StepOutcome.WAITING
+                    if (destinationAfter == null && detail.none { stationDistance.containsMatchIn(it.text.normalized()) })
+                        return StepOutcome.WAITING
+                } else if (destinationBefore != null || destinationAfter == null) return StepOutcome.WAITING
+            } else if (destinationBefore != null || destinationAfter == null) return StepOutcome.WAITING
+            // 微信按返回也会回到同一菜单。只有点中了「完成」并返回正确页面才可自动结课。
+            if (step.id == "wx_font_size_save" &&
+                (action?.action != ObservedAction.CLICK || !action.targetMatched ||
+                    action.packageName != before.packageName || before.packageName != after.packageName)
+            ) return StepOutcome.WAITING
+            if (step.id == "recorder_note_save" && before.packageName == "com.coloros.soundrecorder" &&
+                beforeNodes.any { it.resourceId == "com.coloros.soundrecorder:id/menu_save" } &&
+                (action?.action != ObservedAction.CLICK || !action.targetMatched ||
+                    action.packageName != before.packageName || after.packageName != before.packageName)
+            ) return StepOutcome.WAITING
             // 自动重连和后台扫描也可能更新列表。自主选择课必须看到本轮目标行的点击。
             if (step.action?.type == ActionType.INPUT_SELF &&
                 (action?.action != ObservedAction.CLICK || !action.targetMatched ||
@@ -91,7 +119,7 @@ object StepOutcomeEvaluator {
             }
             return completedIf(
                 selected && previous > 0 && previous != duration && after.screenTimeoutMs == duration &&
-                    before.packageName == after.packageName && destinationAfter.count { it.hasLabel(label) } == 1
+                    before.packageName == after.packageName && destinationAfter?.count { it.hasLabel(label) } == 1
             )
         }
 
@@ -180,6 +208,23 @@ object StepOutcomeEvaluator {
             }
             is SuccessCondition.PageMatch, SuccessCondition.StopBeforeConfirm -> StepOutcome.WAITING
         }
+    }
+
+    private val stationDistance = Regex("""\d+站[·•|,，]?\d+(?:\.\d+)?公里""")
+
+    // 高德线路详情中，站名同时出现在换向下方的横向标题和更低的竖向站点列表。
+    private fun selectedBusStation(nodes: List<PageNode>): String? {
+        val direction = nodes.firstOrNull { it.text.normalized() == "换向" } ?: return null
+        val below = nodes.filter { it.bounds.top >= direction.bounds.bottom && it.text.isNotBlank() }
+        return below.filter { title ->
+            val name = title.text.normalized()
+            name.length >= 2 && title.bounds.right - title.bounds.left > title.bounds.bottom - title.bounds.top &&
+                below.any { row ->
+                    row.bounds.top > title.bounds.bottom &&
+                        row.bounds.bottom - row.bounds.top > row.bounds.right - row.bounds.left &&
+                        row.text.normalized() == name
+                }
+        }.singleOrNull()?.text?.normalized()
     }
 
     private fun relativeDragOutcome(previous: Double, current: Double): StepOutcome = when {

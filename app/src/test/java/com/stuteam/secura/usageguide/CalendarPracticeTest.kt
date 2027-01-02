@@ -67,13 +67,13 @@ class CalendarPracticeTest {
         assertEquals("new_event", p.engine.currentStep?.id)
     }
 
-    @Test fun delayedHint() {
+    @Test fun levelTwoKeepsTargetVisibleBeforeDelayedHint() {
         val p = start(ScaffoldLevel.L2)
-        assertNull(box)
+        assertNotNull(box)
         time += 7999
         p.tick(time)
         p.onPageSnapshot(page, screen)
-        assertNull(box)
+        assertNotNull(box)
         time++
         p.tick(time)
         p.onPageSnapshot(page, screen)
@@ -82,7 +82,7 @@ class CalendarPracticeTest {
 
     @Test fun independentFallsBackWithoutSkipping() {
         val p = start(ScaffoldLevel.L3)
-        assertNull(box)
+        assertNotNull(box)
         time += 25000
         p.tick(time)
         p.onPageSnapshot(page, screen)

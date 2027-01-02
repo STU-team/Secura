@@ -97,9 +97,7 @@
         ]
       },
       "target": [
-        { "descs": ["更多功能按钮"], "regionHint": "TOP_RIGHT" },
-        { "descs": ["更多"], "regionHint": "TOP_RIGHT" },
-        { "resourceIds": ["com.tencent.mm:id/toolbar_right_action"], "regionHint": "TOP_RIGHT" }
+        { "descs": ["更多功能按钮", "更多", "加号"], "regionHint": "BOTTOM_RIGHT" }
       ],
       "action": {
         "type": "TAP",
@@ -109,12 +107,13 @@
         "type": "PAGE_MATCH",
         "page": {
           "packages": ["com.tencent.mm"],
-          "allTexts": ["视频通话", "语音通话"]
+          "allTexts": ["视频通话"],
+          "anyTexts": ["语音通话", "相册", "拍摄"]
         }
       },
       "timeoutMs": 15000,
-      "hintFull": "点右上角的加号",
-      "hintShort": "点右上角的加号",
+      "hintFull": "点聊天框右侧的加号",
+      "hintShort": "点聊天框右侧的加号",
       "onWrong": "STAY_CURRENT_STEP"
     },
     {
@@ -122,11 +121,12 @@
       "canStartHere": false,
       "page": {
         "packages": ["com.tencent.mm"],
-        "allTexts": ["视频通话"]
+        "allTexts": ["视频通话"],
+        "anyTexts": ["语音通话", "相册", "拍摄"]
       },
       "target": [
-        { "texts": ["视频通话"] },
-        { "descs": ["视频通话"] }
+        { "texts": ["视频通话"], "regionHint": "BOTTOM" },
+        { "descs": ["视频通话"], "regionHint": "BOTTOM" }
       ],
       "action": {
         "type": "TAP",

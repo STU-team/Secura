@@ -99,6 +99,11 @@ class GuideSessionPolicy(
     private var pendingCoreSignal: CoreActionSignal? = null
     private var pendingAt = 0L
     private var cameraShutterSeen = false
+    private var fontReturned = false
+    val confirmWechatSave: Boolean
+        get() = fontReturned && !stopped && overlayVisible && !screenLocked && !awayFromTarget &&
+            !permissionOpen && engine.currentStep?.id == "wx_font_size_save" &&
+            engine.state in setOf(LessonState.WAITING_ACTION, LessonState.CORRECTING)
     private var beforeSnapshot: PageSnapshot? = null
     private var beforeStepId: String? = null
     private var lastHintSpokenForStep: String? = null
@@ -218,7 +223,7 @@ class GuideSessionPolicy(
 
     private fun currentSnap(): StepResolutionSnapshot? {
         if (activeRecoveryMessage != null) return null
-        if (lastScaffoldDecision?.highlightVisible == false) return null
+        // 练习难度只调节讲解，可靠目标始终保持可见。
         val r = engine.resolution?.targetRect ?: return null
         // C-18 铁律：空矩形或非法矩形绝不返回给渲染层画高亮
         if (r.right <= r.left || r.bottom <= r.top) return null
@@ -313,6 +318,7 @@ class GuideSessionPolicy(
 
     /** 当前窗口包变化：处理 Home 往返、权限弹窗开关、返回栈临时离开 */
     fun onWindowPackage(pkg: String) {
+        fontReturned = false
         if (stopped || screenLocked || pkg.isBlank() || engine.guide == null) return
         when {
             pkg == ownPackage -> {
@@ -448,7 +454,10 @@ class GuideSessionPolicy(
             ActionSignalKind.SHIELD_OUTSIDE_TOUCH -> CoreSignalKind.SHIELD_OUTSIDE_TOUCH
         }
         // 页面刷新只要求重新采集，不是点击，也不能覆盖紧随其前的真实手势。
-        if (kind == CoreSignalKind.WINDOW_CHANGED || kind == CoreSignalKind.CONTENT_CHANGED) {
+        // 地图与录音列表初始化会自行滚动，不能把滚动当成点错，更不能覆盖刚收到的点击。
+        val listRefresh = kind == CoreSignalKind.SCROLL &&
+            engine.guide?.id in setOf("map_nav_home", "bus_query", "recorder_note")
+        if (kind == CoreSignalKind.WINDOW_CHANGED || kind == CoreSignalKind.CONTENT_CHANGED || listRefresh) {
             hooks.onRequestReevaluate(150L)
             return
         }
@@ -506,6 +515,47 @@ class GuideSessionPolicy(
             pendingCoreSignal = null
         }
         val resolution = PageStepMatcher.resolve(g.id, step, snapshot, screen)
+        // 零节点微信不一定回传点击。只有确实从编辑页回到显示菜单，才询问本人是否点了完成。
+        fontReturned = !resolution.blocked &&
+            StepOutcomeEvaluator.returnedFromWechatEditor(step, beforeSnapshot, snapshot, screen)
+        if (!resolution.blocked && step.id == "transit_qr_discover" &&
+            snapshot.nodes.any { it.selected && it.text == "发现" } &&
+            snapshot.nodes.none { it.text == "小程序" }
+        ) {
+            activeRecoveryMessage = "已到发现，请找小程序"
+            pendingCoreSignal = null
+            engine.onResolution(resolution.copy(targetFound = false, targetRect = null))
+            return
+        }
+        if (!resolution.blocked && g.id in setOf("wx_font_size", "transit_qr") &&
+            snapshot.nodes.none { node ->
+                val r = node.bounds
+                minOf(r.right, screen.right) > maxOf(r.left, screen.left) &&
+                    minOf(r.bottom, screen.bottom) > maxOf(r.top, screen.top) &&
+                    (node.text.isNotBlank() || node.desc.isNotBlank())
+            }
+        ) {
+            activeRecoveryMessage = "微信页面暂时读不到，请返回后重试"
+            if (step.id != "wx_font_size_save" || nowMs() - pendingAt !in 0..1500L ||
+                pendingCoreSignal?.targetRectMatched != true) pendingCoreSignal = null
+            // OCR 异步等候时只保留已验证的固定菜单数据，避免丢掉上一步依据。
+            if (g.id != "wx_font_size" || beforeSnapshot?.nodes?.any {
+                    it.password || (it.text !in setOf("微信","通讯录","发现","我","收藏","朋友圈","表情","设置","通用","界面与显示","字体大小","完成") &&
+                        !(it.text.isEmpty() && it.className == "android.widget.SeekBar")) ||
+                        it.desc.isNotEmpty()
+                } == true) beforeSnapshot = null
+            engine.onResolution(resolution.copy(targetFound = false, targetRect = null))
+            return
+        }
+        if (!resolution.blocked && g.id == "map_nav_home" && snapshot.nodes.any {
+                it.text.startsWith("设置家") || it.text == "驾车导航使用提示"
+            }) {
+            activeRecoveryMessage = if (snapshot.nodes.any { it.text == "驾车导航使用提示" })
+                "请自己阅读并决定是否同意" else "返回上页，可改用输入终点"
+            pendingCoreSignal = null
+            engine.onResolution(resolution.copy(targetFound = false, targetRect = null))
+            return
+        }
         if (resolution.blocked) {
             pendingCoreSignal = null
             beforeSnapshot = null
@@ -585,7 +635,8 @@ class GuideSessionPolicy(
             StepOutcomeEvaluator.evaluate(step, beforeSnapshot ?: snapshot, snapshot, screen, evidence)
         }.getOrDefault(StepOutcome.WAITING)
         pendingCoreSignal = null
-        if (ownChoice && evaluated == StepOutcome.WAITING && obs == ObservedAction.CLICK &&
+        if ((ownChoice || (step.id == "wx_font_size_save" && evidence?.targetMatched == true)) &&
+            evaluated == StepOutcome.WAITING && obs == ObservedAction.CLICK &&
             nowMs() - pendingAt in 0..1500L) {
             pendingCoreSignal = sig
             return
@@ -627,16 +678,19 @@ class GuideSessionPolicy(
 
     fun goPrevious() {
         if (stopped || engine.state == LessonState.SAFETY_STOPPED) return
+        val reopenFont = confirmWechatSave
+        fontReturned = false
         pendingCoreSignal = null
         beforeSnapshot = null
         beforeStepId = null
         activeRecoveryMessage = null
         engine.goPrevious()
+        if (reopenFont) engine.goPrevious()
         hooks.onRequestReevaluate(80L)
     }
 
     val canConfirmManually: Boolean
-        get() = !stopped && overlayVisible && !screenLocked && !awayFromTarget && !permissionOpen &&
+        get() = confirmWechatSave || !stopped && overlayVisible && !screenLocked && !awayFromTarget && !permissionOpen &&
             engine.currentStep?.action?.overlayTouchMode == OverlayTouchMode.FREE_PRACTICE &&
             engine.resolution?.actionHint == null &&
             (engine.guide?.id !in PracticeApps.courses ||

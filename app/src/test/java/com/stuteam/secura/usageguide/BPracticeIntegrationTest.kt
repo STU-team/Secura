@@ -8,6 +8,8 @@ import com.stuteam.secura.recognize.usageguide.match.PageStepMatcher
 import com.stuteam.secura.recognize.usageguide.model.*
 import com.stuteam.secura.recognize.usageguide.outcome.StepOutcome
 import com.stuteam.secura.recognize.usageguide.outcome.StepOutcomeEvaluator
+import com.stuteam.secura.recognize.usageguide.outcome.StepActionEvidence
+import com.stuteam.secura.recognize.usageguide.outcome.ObservedAction
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -71,6 +73,16 @@ class BPracticeIntegrationTest {
         assertEquals(LessonState.REVIEW, p.engine.state)
     }
 
+    @Test fun finalNavigationStepCanRecoverFromCorrection() {
+        val guide = load("map_nav_home")
+        val p = session(guide.copy(steps = listOf(guide.steps.last())))
+        p.onPageSnapshot(page(guide.targetPackage, "开始导航"), screen)
+        p.engine.onOutcome(StepOutcome.WRONG_DIRECTION)
+        assertEquals(LessonState.CORRECTING, p.engine.state)
+        p.onPageSnapshot(page(guide.targetPackage, "退出导航按钮"), screen)
+        assertEquals(LessonState.REVIEW, p.engine.state)
+    }
+
     @Test fun autonomousChoiceRequiresClickAndDestination() {
         val src = load("bus_query")
         val g = src.copy(steps = listOf(src.steps[1]))
@@ -113,6 +125,95 @@ class BPracticeIntegrationTest {
         }
         val chat = page(g.targetPackage,"发现","我","通讯录","明天一起吃饭")
         assertTrue(PageStepMatcher.resolveEntry(g,chat,screen)?.targetFound == true)
+    }
+
+    @Test fun wechatNewSettingsRejectSectionHeaderAndAdvanceToFont() {
+        val g = load("wx_font_size")
+        val tabs = com.stuteam.secura.capture.WechatTabs
+        val root = page(g.targetPackage, "设置", "通用", "通知", "界面与显示", "朋友权限")
+        val filtered = root.copy(nodes = tabs.menuNodes(root.nodes, true))
+        val target = PageStepMatcher.resolve(g.id, g.steps[2], filtered, screen)
+        assertEquals(root.nodes[3].bounds, target.targetRect)
+        val inner = page(g.targetPackage, "界面与显示", "字体大小", "多语言")
+        assertEquals(StepOutcome.COMPLETED, StepOutcomeEvaluator.evaluate(g.steps[2], filtered, inner, screen))
+        assertTrue(PageStepMatcher.resolve(g.id, g.steps[3], inner, screen).targetFound)
+        val old = page(g.targetPackage, "设置", "通用")
+        assertTrue(PageStepMatcher.resolve(g.id, g.steps[2], old, screen).targetFound)
+        assertFalse(PageStepMatcher.resolve(g.id, g.steps[2], old.copy(nodes = tabs.menuNodes(old.nodes,true)), screen).targetFound)
+    }
+
+    @Test fun wechatFontCourseWaitsForRealChangeAndConfirmedSave() {
+        val g = load("wx_font_size")
+        val p = session(g)
+        val pkg = g.targetPackage
+        fun show(s: PageSnapshot) = repeat(2) { p.onPageSnapshot(s, screen) }
+        fun edit(index: Double): PageSnapshot {
+            val top = page(pkg, "字体大小", "完成")
+            return top.copy(nodes = top.nodes + PageNode("", "", true, ScreenRect(0, 1310, 720, 1450),
+                className = "android.widget.SeekBar", rangeMin = 0.0, rangeMax = 6.0, rangeCurrent = index))
+        }
+        val display = page(pkg, "界面与显示", "字体大小")
+        show(page(pkg,"微信","通讯录","发现","我"))
+        show(page(pkg,"收藏","设置"))
+        show(page(pkg,"设置","界面与显示"))
+        show(display)
+        show(edit(2.0))
+        assertEquals(4, p.engine.stepIndex)
+        show(edit(3.0))
+        assertEquals(5, p.engine.stepIndex)
+        p.onSignal(signal(pkg, ActionSignalKind.CLICK).copy(centerY = 240))
+        p.onPageSnapshot(edit(3.0), screen)
+        p.onPageSnapshot(page(pkg), screen)
+        show(display)
+        assertEquals(LessonState.REVIEW, p.engine.state)
+    }
+
+    @Test fun missingWechatClickRequiresConfirmationOrRetry() {
+        for (retry in listOf(false, true)) {
+            val g = load("wx_font_size")
+            val p = session(g)
+            val pkg = g.targetPackage
+            fun show(s: PageSnapshot) = repeat(2) { p.onPageSnapshot(s, screen) }
+            val menu = page(pkg, "界面与显示", "字体大小")
+            val editor = page(pkg, "字体大小", "完成")
+            fun at(value: Double) = editor.copy(nodes = editor.nodes + PageNode("", "", true,
+                ScreenRect(0, 1310, 720, 1450), className = "android.widget.SeekBar",
+                rangeMin = 0.0, rangeMax = 7.0, rangeCurrent = value))
+            show(page(pkg,"微信","通讯录","发现","我"))
+            show(page(pkg,"收藏","设置"))
+            show(page(pkg,"设置","界面与显示"))
+            show(menu)
+            show(at(1.0))
+            show(at(2.0))
+            assertFalse(p.canConfirmManually)
+            show(page(pkg))
+            assertFalse(p.canConfirmManually)
+            show(menu)
+            assertTrue(p.confirmWechatSave)
+            assertNotEquals(LessonState.REVIEW, p.engine.state)
+            if (retry) {
+                p.goPrevious()
+                assertEquals("wx_font_size_font", p.engine.currentStep?.id)
+                assertFalse(p.canConfirmManually)
+            } else {
+                p.goNextManual()
+                assertEquals(LessonState.REVIEW, p.engine.state)
+            }
+        }
+    }
+
+    @Test fun wechatBackIsNotProofOfSaving() {
+        val g = load("wx_font_size")
+        val edit = page(g.targetPackage, "字体大小", "完成")
+        val menu = page(g.targetPackage, "界面与显示", "字体大小")
+        val tap = StepActionEvidence(ObservedAction.CLICK, g.targetPackage, true)
+        fun result(action: StepActionEvidence?, end: PageSnapshot = menu) =
+            StepOutcomeEvaluator.evaluate(g.steps.last(), edit, end, screen, action)
+        assertEquals(StepOutcome.WAITING, result(null))
+        assertEquals(StepOutcome.WAITING, result(tap.copy(targetMatched = false)))
+        assertEquals(StepOutcome.WAITING, result(tap.copy(packageName = "other")))
+        assertEquals(StepOutcome.WAITING, result(tap, edit))
+        assertEquals(StepOutcome.COMPLETED, result(tap))
     }
 
     @Test fun wechatFontAcceptsEitherDirectionButNotMissingRange() {
@@ -179,6 +280,63 @@ class BPracticeIntegrationTest {
             assertNull(r.targetRect)
             assertEquals(StepOutcome.STOP_BEFORE_CONFIRM,StepOutcomeEvaluator.evaluate(g.steps.last(),s,s,screen))
         }
+    }
+
+    @Test fun busPreselectedStationNeedsClickAndNewArrivalEvidence() {
+        val guide = load("bus_query")
+        val g = guide.copy(steps = listOf(guide.steps.last()))
+        val p = session(g)
+        fun show(station: String, status: String = "此线路暂无有信号的车辆") {
+            val src = page(g.targetPackage, "换向", station, status, station)
+            val row = src.nodes.last().copy(bounds = ScreenRect(160, 550, 194, 770))
+            p.onPageSnapshot(src.copy(nodes = src.nodes.dropLast(1) + row), screen)
+        }
+        show("甲站")
+        show("乙站")
+        assertNotEquals(LessonState.REVIEW, p.engine.state)
+        p.onSignal(signal(g.targetPackage, ActionSignalKind.CLICK))
+        show("甲站", "等待首站发车")
+        assertNotEquals(LessonState.REVIEW, p.engine.state)
+        show("乙站", "17站24.5公里")
+        assertEquals(LessonState.REVIEW, p.engine.state)
+    }
+
+    @Test fun emptyWechatTreeCannotAdvanceOrSuggestBlindClicks() {
+        for (id in listOf("wx_font_size", "transit_qr")) {
+            val g = load(id)
+            val p = session(g)
+            p.onPageSnapshot(page(g.targetPackage), screen)
+            assertNull(p.engine.resolution?.targetRect)
+            assertEquals("微信页面暂时读不到，请返回后重试", p.recoveryMessage)
+            p.goNextManual()
+            assertEquals(0, p.engine.stepIndex)
+        }
+    }
+
+    @Test fun recorderUsesControlsNotFileNamesAndRejectsCancel() {
+        val g = load("recorder_note")
+        val p = session(g)
+        fun capture(id: String, desc: String = ""): PageSnapshot {
+            val src = page(g.targetPackage, "私人文件名", "保存")
+            return RecorderControls.minimize(src.copy(nodes = listOf(
+                src.nodes.first().copy(resourceId = "com.coloros.soundrecorder:id/$id", desc = desc),
+                src.nodes.last()
+            ))).also { assertTrue(it.nodes.all { n -> n.text.isEmpty() }) }
+        }
+        p.onPageSnapshot(capture("middle_control", "开始录音"), screen)
+        p.onSignal(signal(g.targetPackage, ActionSignalKind.SCROLL))
+        p.onPageSnapshot(capture("middle_control", "开始录音"), screen)
+        assertEquals(LessonState.WAITING_ACTION, p.engine.state)
+        repeat(2) { p.onPageSnapshot(capture("right_stop_control", "完成"), screen) }
+        repeat(2) { p.onPageSnapshot(capture("menu_save", "保存"), screen) }
+        assertEquals(2, p.engine.stepIndex)
+        p.onPageSnapshot(capture("list_item_content"), screen)
+        assertNotEquals(LessonState.REVIEW, p.engine.state)
+        p.onPageSnapshot(capture("menu_save", "保存"), screen)
+        p.onSignal(signal(g.targetPackage, ActionSignalKind.CLICK))
+        p.onSignal(signal(g.targetPackage, ActionSignalKind.SCROLL))
+        p.onPageSnapshot(capture("list_item_content"), screen)
+        assertEquals(LessonState.REVIEW, p.engine.state)
     }
 
     @Test fun recorderRequiresStopThenSave() {

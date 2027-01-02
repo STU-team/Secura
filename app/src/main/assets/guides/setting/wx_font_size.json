@@ -38,10 +38,9 @@
           "packages": [
             "com.tencent.mm"
           ],
-          "allTexts": [
-            "收藏",
-            "设置"
-          ]
+          "allTexts": ["设置"],
+          "anyTexts": ["收藏", "朋友圈", "表情"],
+          "forbiddenTexts": ["通用", "账号与安全"]
         }
       },
       "timeoutMs": 45000,
@@ -56,10 +55,9 @@
         "packages": [
           "com.tencent.mm"
         ],
-        "allTexts": [
-          "收藏",
-          "设置"
-        ]
+        "allTexts": ["设置"],
+        "anyTexts": ["收藏", "朋友圈", "表情"],
+        "forbiddenTexts": ["通用", "账号与安全"]
       },
       "target": {
         "texts": [
@@ -79,10 +77,8 @@
           "packages": [
             "com.tencent.mm"
           ],
-          "allTexts": [
-            "设置",
-            "通用"
-          ]
+          "allTexts": ["设置"],
+          "anyTexts": ["界面与显示", "通用"]
         }
       },
       "timeoutMs": 45000,
@@ -97,17 +93,15 @@
         "packages": [
           "com.tencent.mm"
         ],
-        "allTexts": [
-          "设置",
-          "通用"
-        ]
+        "allTexts": ["设置"],
+        "anyTexts": ["界面与显示", "通用"]
       },
       "target": {
         "texts": [
-          "通用"
+          "界面与显示", "通用"
         ],
         "descs": [
-          "通用"
+          "界面与显示", "通用"
         ]
       },
       "action": {
@@ -120,18 +114,16 @@
           "packages": [
             "com.tencent.mm"
           ],
-          "allTexts": [
-            "通用",
-            "字体大小"
-          ],
+          "allTexts": ["字体大小"],
+          "anyTexts": ["界面与显示", "通用"],
           "forbiddenTexts": [
             "完成"
           ]
         }
       },
       "timeoutMs": 45000,
-      "hintFull": "点通用",
-      "hintShort": "点通用",
+      "hintFull": "点圈出的设置项",
+      "hintShort": "点圈出的设置项",
       "onWrong": "STAY_CURRENT_STEP"
     },
     {
@@ -141,10 +133,8 @@
         "packages": [
           "com.tencent.mm"
         ],
-        "allTexts": [
-          "通用",
-          "字体大小"
-        ],
+        "allTexts": ["字体大小"],
+        "anyTexts": ["界面与显示", "通用"],
         "forbiddenTexts": [
           "完成"
         ]
@@ -222,8 +212,8 @@
         }
       },
       "timeoutMs": 45000,
-      "hintFull": "左右拖动，看清后再松手",
-      "hintShort": "拖动字号滑块",
+      "hintFull": "点旁边的刻度，或左右拖动圆点",
+      "hintShort": "点刻度或拖动",
       "onWrong": "STAY_CURRENT_STEP"
     },
     {
@@ -256,17 +246,15 @@
           "packages": [
             "com.tencent.mm"
           ],
-          "allTexts": [
-            "通用",
-            "字体大小"
-          ],
+          "allTexts": ["字体大小"],
+          "anyTexts": ["界面与显示", "通用"],
           "forbiddenTexts": [
             "完成"
           ]
         }
       },
       "timeoutMs": 45000,
-      "hintFull": "看清楚了，再点完成",
+      "hintFull": "可以再调，满意后点右上角的完成",
       "hintShort": "点完成",
       "onWrong": "STAY_CURRENT_STEP"
     }

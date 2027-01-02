@@ -43,7 +43,7 @@ enum class LessonState {
                 EXPLAINING, CORRECTING, PAUSED, SAFETY_STOPPED, REVIEW, EXITED
             )
             CORRECTING -> target in setOf(
-                EXPLAINING, WAITING_ACTION, PAUSED, SAFETY_STOPPED, EXITED
+                EXPLAINING, WAITING_ACTION, PAUSED, SAFETY_STOPPED, REVIEW, EXITED
             )
             PAUSED -> target in setOf(
                 EXPLAINING, WAITING_ACTION, CORRECTING, SAFETY_STOPPED, EXITED

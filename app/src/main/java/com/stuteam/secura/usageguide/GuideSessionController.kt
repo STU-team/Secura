@@ -1,6 +1,7 @@
 package com.stuteam.secura.usageguide
 
 import android.accessibilityservice.AccessibilityService
+import com.stuteam.secura.capture.WechatTabs
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -57,6 +58,7 @@ class GuideSessionController(
     private var lowerBtn: TextView? = null
     private var nextBtn: TextView? = null
     private var barParams: WindowManager.LayoutParams? = null
+    private var lastDebugState: String? = null
     private var lastRecordedGuideId: String? = null
     private var lastRecoverySpokenKey: String? = null
     private var screenReceiverRegistered = false
@@ -95,6 +97,8 @@ class GuideSessionController(
         }
     }
 
+    private var fontTrack: ScreenRect? = null
+    private var tabs: com.stuteam.secura.capture.WechatTabReader? = null
     private var ocr: com.stuteam.secura.capture.GuideOcr? = null
 
     fun start(guideId: String, allowFontOcr: Boolean = false): Boolean {
@@ -104,13 +108,16 @@ class GuideSessionController(
         val targetPkgs = if (guideId == "camera_photo") sourcePkgs + "com.coloros.gallery3d" else sourcePkgs
         if (targetPkgs.isEmpty()) return false
         try {
-            createOverlayViews(guideId in PracticeApps.courses)
+            createOverlayViews()
         } catch (_: RuntimeException) {
             removeOverlayViews()
             return false
         }
         if (Build.VERSION.SDK_INT >= 30 && guideId == "wx_font_size" && allowFontOcr) {
             ocr = runCatching { com.stuteam.secura.capture.GuideOcr(service) { evaluateNow() } }.getOrNull()
+        }
+        if (Build.VERSION.SDK_INT >= 30 && allowFontOcr && guideId in setOf("wx_font_size", "transit_qr")) {
+            tabs = runCatching { com.stuteam.secura.capture.WechatTabReader(service) { evaluateNow() } }.getOrNull()
         }
         ensureScreenReceiverRegistered()
         val preferred = GuidePracticeLevelStore.loadSaved(service, guideId)
@@ -147,6 +154,8 @@ class GuideSessionController(
                     handler.removeCallbacksAndMessages(null)
                     if (Build.VERSION.SDK_INT >= 30) ocr?.close()
                     ocr = null
+                    if (Build.VERSION.SDK_INT >= 30) tabs?.close()
+                    tabs = null
                     unregisterScreenReceiver()
                     removeOverlayViews()
                     onClosed()
@@ -188,11 +197,24 @@ class GuideSessionController(
         if (undo.active) return
         val p = policy ?: return
         if (p.stopped) return
+        if (Build.VERSION.SDK_INT >= 30 && event.packageName?.toString() != service.packageName &&
+            (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED)) tabs?.invalidate()
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString().orEmpty()
+            if (Build.VERSION.SDK_INT >= 30 && pkg != service.packageName)
+                tabs?.windowChanged(pkg, event.className?.toString().orEmpty())
+            // 工具条自己的窗口事件不能清掉目标页的操作前快照。
+            val mapKeyboard = p.engine.guide?.id == "map_nav_home" && pkg.isNotBlank() &&
+                pkg !in p.targetPackages && pkg == android.provider.Settings.Secure.getString(
+                    service.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+                )?.substringBefore('/')
+            if ((pkg == service.packageName || mapKeyboard) &&
+                service.rootInActiveWindow?.packageName?.toString() in p.targetPackages) return
             if (Build.VERSION.SDK_INT >= 30) ocr?.invalidate()
             shield.hide()
             boxView?.visibility = View.GONE
-            p.onWindowPackage(event.packageName?.toString().orEmpty())
+            p.onWindowPackage(pkg)
         }
     }
 
@@ -225,13 +247,23 @@ class GuideSessionController(
 
     private fun evaluateNow() {
         val p = policy ?: return
-        if (p.stopped || !p.overlayVisible || p.isScreenLocked) return
+        if (p.stopped || p.isScreenLocked) return
         val root = service.rootInActiveWindow
         val pkg = root?.packageName?.toString().orEmpty()
+        if (!p.overlayVisible) {
+            // 部分输入法收起后不会再发地图窗口事件。仅在地图重新获得焦点时恢复。
+            if (p.engine.guide?.id != "map_nav_home" || pkg !in p.targetPackages ||
+                root?.window?.isFocused != true || undo.active) return
+            p.onWindowPackage(pkg)
+            if (!p.overlayVisible) return
+        }
         if (!GuidePrivacyPolicy.shouldCollectWindow(pkg, service.packageName, p.targetPackages, p.isScreenLocked)) {
             shield.hide()
             boxView?.visibility = View.GONE
             return
+        }
+        if (barView?.visibility == View.GONE && !undo.active && pkg in p.targetPackages) {
+            applyBarVisibility(true)
         }
         // 首次协议可能在窗口事件送达前出现，先检查结构，避免采集正文。
         if (pkg == "com.coloros.calendar" && root != null &&
@@ -251,13 +283,33 @@ class GuideSessionController(
                 it.resourceId == "$pkg:id/clear_all_panel" || it.resourceId == "$pkg:id/btn_clear" ||
                     it.password || it.text in setOf("已清理", "已释放", "没有最近任务", "暂无最近任务")
             })
+            "com.tencent.mm" -> if (p.engine.guide?.id == "wx_font_size") raw.copy(
+                nodes = WechatTabs.menuNodes(raw.nodes, Build.VERSION.SDK_INT >= 30 &&
+                    tabs?.currentMenu == WechatTabs.Menu.NEW_SETTINGS)
+            ) else raw
+            "com.coloros.soundrecorder" -> RecorderControls.minimize(raw)
             else -> raw
         }
         val snap = if (pkg == "com.ss.android.ugc.aweme") captured.copy(mediaVolume = readMediaVolume()) else captured
-        val screen = screenRect()
         val step = p.engine.currentStep
+        fontTrack = null
+        val screen = if (Build.VERSION.SDK_INT >= 30 && pkg == "com.tencent.mm") {
+            val bounds = wm.currentWindowMetrics.bounds
+            ScreenRect(0, 0, bounds.width(), bounds.height())
+        } else screenRect()
+        if (Build.VERSION.SDK_INT >= 30 && tabs != null && pkg == "com.tencent.mm" && step != null &&
+            step.id in WechatTabs.steps &&
+            p.engine.state in setOf(LessonState.WAITING_ACTION, LessonState.CORRECTING) &&
+            WechatTabs.needsFallback(snap.nodes, screen)) {
+            val found = tabs?.read(step.id, screen.right, screen.bottom).orEmpty()
+            if (found.isNotEmpty()) {
+                fontTrack = found.singleOrNull { it.className == "android.widget.SeekBar" }?.bounds
+                p.onPageSnapshot(snap.copy(nodes = found), screen)
+                return
+            }
+        }
         val enriched = if (Build.VERSION.SDK_INT >= 30 && step != null && !undo.active &&
-            p.engine.state == LessonState.WAITING_ACTION) ocr?.enrich(step, snap, screen) else null
+            p.engine.state == LessonState.WAITING_ACTION) ocr?.enrich(step, snap, screen, tabs?.currentMenu) else null
         p.onPageSnapshot(enriched ?: snap, screen)
     }
 
@@ -301,9 +353,9 @@ class GuideSessionController(
 
     // 窗口坐标使用物理左上角，不能按 RTL 方向反转。
     @android.annotation.SuppressLint("RtlHardcoded")
-    private fun createOverlayViews(useShield: Boolean) {
+    private fun createOverlayViews() {
         removeOverlayViews()
-        if (useShield) shield.attach()
+        shield.attach()
         val border = GradientDrawable().apply {
             setColor(android.graphics.Color.TRANSPARENT)
             setStroke(dp(3), android.graphics.Color.parseColor("#2E7D32"))
@@ -315,7 +367,12 @@ class GuideSessionController(
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
+        }
         wm.addView(box, boxLp)
         boxView = box
 
@@ -405,6 +462,22 @@ class GuideSessionController(
             view.guideId?.let { gid ->
                 LearningLocalStore.progressStore(service)
                     .recordCompletion(gid, p.currentScaffoldLevel.ordinal + 1)
+                // 导航和乘车码完成后仍需查看目的应用，保留前台画面。
+                if (gid in PracticeApps.courses) {
+                    handler.post {
+                        if (policy !== p || p.stopped || p.engine.state != LessonState.REVIEW) return@post
+                        val shouldReturn = gid !in setOf("map_nav_home", "transit_qr") &&
+                            service.rootInActiveWindow?.packageName?.toString() in p.targetPackages
+                        stop()
+                        if (shouldReturn) {
+                            val intent = Intent(service, com.stuteam.secura.MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            runCatching { service.startActivity(intent) }
+                        }
+                        android.widget.Toast.makeText(service, "这次练习完成", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         } else if (view.state != LessonState.REVIEW) {
             lastRecordedGuideId = null
@@ -413,42 +486,57 @@ class GuideSessionController(
         val hint = hintView ?: return
         hint.text = when {
             view.blocked -> (view.blockReason ?: "先停一下，别点这里").take(14)
+            view.state == LessonState.REVIEW && view.guideId in PracticeApps.courses -> "练习完成"
             view.state == LessonState.REVIEW -> "练完了，点退出"
             p.engine.resolution?.actionHint != null && p.engine.resolution?.stepId == view.step?.id ->
                 p.engine.resolution?.actionHint
+            p.confirmWechatSave -> "刚才点了完成吗？"
             p.recoveryMessage != null -> p.recoveryMessage!!.take(24)
             else -> view.correction ?: view.hintShort.orEmpty()
         }
+        if (com.stuteam.secura.BuildConfig.DEBUG && view.guideId in PracticeApps.courses) {
+            val state = "${view.guideId}/${view.step?.id}/${view.state}/highlight=${snap != null}"
+            if (lastDebugState != state) {
+                android.util.Log.d("SecuraPractice", state)
+                lastDebugState = state
+            }
+        }
         val terminal = view.blocked || view.state == LessonState.REVIEW || !view.isStepActive
+        nextBtn?.text = if (p.confirmWechatSave) "点了" else "下一步"
+        prevBtn?.text = if (p.confirmWechatSave) "重调" else "上一步"
         nextBtn?.visibility = if (terminal || !p.canConfirmManually) View.GONE else View.VISIBLE
         prevBtn?.visibility = if (terminal || !view.canGoPrevious) View.GONE else View.VISIBLE
-        lowerBtn?.visibility = if (terminal || !p.canLowerDifficulty) View.GONE else View.VISIBLE
+        lowerBtn?.visibility = if (terminal || p.confirmWechatSave || !p.canLowerDifficulty) View.GONE else View.VISIBLE
         val lp = barParams
         if (lp != null) {
             val height = service.resources.displayMetrics.heightPixels
             val bottom = (height - dp(110)).coerceAtLeast(0)
-            val newY = if (snap != null && snap.targetBottom >= bottom - dp(16)) dp(40) else bottom
+            val newY = if (view.step?.id in setOf("wx_font_size_font", "wx_font_size_adjust", "wx_font_size_save") &&
+                (fontTrack != null || snap == null)) height / 3
+            else if (snap != null && snap.targetBottom >= bottom - dp(16)) dp(40) else bottom
             if (lp.y != newY) {
                 lp.y = newY
                 barView?.let { runCatching { wm.updateViewLayout(it, lp) } }
             }
         }
+        // 自选终点、自由输入等步骤要保留其它合法操作，不能用单孔锁住。
         val guarded = view.step?.action?.overlayTouchMode ==
-            com.stuteam.secura.recognize.usageguide.model.OverlayTouchMode.SHIELD_OUTSIDE_HOLE
+            com.stuteam.secura.recognize.usageguide.model.OverlayTouchMode.SHIELD_OUTSIDE_HOLE ||
+            view.step?.id in setOf("take_photo", "view_photo")
         shield.show(snap?.takeIf {
             guarded && !terminal && p.overlayVisible && p.engine.resolution?.pageMatched == true &&
                 p.engine.resolution?.targetFound == true && p.engine.resolution?.stepId == view.step?.id
-        })
-        if (terminal || !p.overlayVisible || snap == null) {
+        }, fontTrack?.takeIf { view.step?.id == "wx_font_size_save" })
+        if (terminal || !p.overlayVisible || snap == null || p.engine.resolution?.stepId != view.step?.id) {
             box.visibility = View.GONE
         } else {
-            val width = (snap.targetRight - snap.targetLeft + dp(12)).coerceIn(dp(32), service.resources.displayMetrics.widthPixels)
-            val height = (snap.targetBottom - snap.targetTop + dp(12)).coerceIn(dp(32), service.resources.displayMetrics.heightPixels)
+            val width = (snap.targetRight - snap.targetLeft).coerceAtLeast(1)
+            val height = (snap.targetBottom - snap.targetTop).coerceAtLeast(1)
             box.layoutParams.width = width
             box.layoutParams.height = height
             (box.layoutParams as? WindowManager.LayoutParams)?.let { params ->
-                params.x = (snap.targetLeft - dp(6)).coerceAtLeast(0)
-                params.y = (snap.targetTop - dp(6)).coerceAtLeast(0)
+                params.x = snap.targetLeft.coerceAtLeast(0)
+                params.y = snap.targetTop.coerceAtLeast(0)
                 runCatching { wm.updateViewLayout(box, params) }
             }
             box.visibility = View.VISIBLE

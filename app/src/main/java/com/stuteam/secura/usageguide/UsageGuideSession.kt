@@ -145,10 +145,13 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var settingsGuide: UsageGuide? = null
     private var contactGuide: UsageGuide? = null
     private var contactStepIndex = 0
+    private var wechatSearchWindow = false
+    private var wechatLauncher = false
+    private var wechatActionStep: String? = null
+    private var wechatConfirm = false
     private var lastContactAutoAt = 0L
     private var practiceLevel = 1
     private var stepShownAt = 0L
-    private var contactHiddenClickRect: Rect? = null
     private var wireless: WirelessPractice? = null
     private var fontScaleAtStart: Float? = null
     private var pendingFrame: PageSnapshot? = null
@@ -160,23 +163,34 @@ class UsageGuideSession(private val service: AccessibilityService) {
     private var prevButton: TextView? = null
     private var riskOverlayView: View? = null
     private var lastRenderedHint = ""
-    private var revealUntil = 0L
+
+    private val refreshDeadline = RefreshDeadline()
+
+    private fun scheduleFrame(delay: Long) {
+        if (!isActive) return
+        val deadline = refreshDeadline.request(SystemClock.uptimeMillis(), delay) ?: return
+        handler.removeCallbacks(tickRunnable)
+        handler.postAtTime(tickRunnable, deadline)
+    }
 
     private val tickRunnable = object : Runnable {
         override fun run() {
+            refreshDeadline.clear()
             if (!isActive) return
             refreshFrame()
-            if (isActive) handler.postDelayed(this, TICK_MS)
+            scheduleFrame(TICK_MS)
         }
     }
 
-    fun start(guideId: String, levelCode: Int = 1) {
+    private var tabReader: com.stuteam.secura.capture.WechatTabReader? = null
+
+    fun start(guideId: String, levelCode: Int = 1, allowTabOcr: Boolean = false) {
         if (!UsageGuideSteps.hasSteps(guideId)) return
-        practiceLevel = GuidePracticeLevel.fromCode(levelCode).code
-        stepShownAt = android.os.SystemClock.uptimeMillis()
-        contactHiddenClickRect = null
         GuardController.exit()
         if (isActive || undo.active) release()
+        practiceLevel = GuidePracticeLevel.fromCode(levelCode).code
+        stepShownAt = SystemClock.uptimeMillis()
+        lastContactAutoAt = stepShownAt
         val isWireless = ColorOsWirelessProfile.handles(guideId)
         settingsGuide = if (UsageGuideSteps.usesSettingsGuide(guideId)) {
             val path = "guides/setting/$guideId.json"
@@ -205,20 +219,28 @@ class UsageGuideSession(private val service: AccessibilityService) {
             }
             guide
         } else null
+        if (android.os.Build.VERSION.SDK_INT >= 30 && allowTabOcr && contactGuide?.targetPackage == "com.tencent.mm") {
+            tabReader = runCatching {
+                com.stuteam.secura.capture.WechatTabReader(service) { if (isActive) refreshFrame() }
+            }.getOrNull()
+        }
         fontScaleAtStart = if (guideId == "sys_font_size") fontScale() else null
         pendingFrame = null
         confirmClickedAt = null
         steps = UsageGuideSteps.stepsFor(guideId)
         stepIndex = 0
         contactStepIndex = 0
+        wechatLauncher = false
+        wechatSearchWindow = false
+        wechatActionStep = null
+        wechatConfirm = false
         missTicks = 0
         lastAdvanceAt = 0L
         isActive = true
         ensureWindows()
         canvasView?.visibility = View.VISIBLE
         barView?.visibility = View.VISIBLE
-        handler.removeCallbacks(tickRunnable)
-        handler.postDelayed(tickRunnable, INITIAL_DELAY_MS)
+        scheduleFrame(INITIAL_DELAY_MS)
     }
 
     private val completion = LessonStepCompletionEvaluator()
@@ -246,6 +268,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
         if (!isActive) return
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg == service.packageName) return
+        if (android.os.Build.VERSION.SDK_INT >= 30 &&
+            (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED)) tabReader?.invalidate()
         val guide = settingsGuide
         if (guide != null) {
             if (pkg != guide.targetPackage) return
@@ -272,6 +297,32 @@ class UsageGuideSession(private val service: AccessibilityService) {
         contactGuide?.let { cg ->
             val allowed = cg.steps.flatMap { it.page.packages }.toSet()
             if (pkg !in allowed) return
+            if (cg.id in WechatPractice.courses) {
+                if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                    val step = cg.steps[contactStepIndex].id
+                    if (step in setOf("pick_and_send_photo", "confirm_forward_send", "confirm_send_location")) {
+                        val rect = Rect()
+                        event.source?.getBoundsInScreen(rect)
+                        if (!rect.isEmpty && lastTarget?.contains(rect.centerX(), rect.centerY()) == true)
+                            wechatActionStep = step
+                    }
+                }
+                if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                    val name = event.className?.toString()
+                    if (name?.startsWith("com.tencent.mm.") == true) wechatLauncher = name == "com.tencent.mm.ui.LauncherUI"
+                    if (cg.id in WechatPractice.searchCourses && name == "com.tencent.mm.plugin.fts.ui.FTSMainUI") {
+                        wechatSearchWindow = true
+                        contactStepIndex = 2
+                        stepShownAt = SystemClock.uptimeMillis()
+                    } else if (name?.startsWith("com.tencent.mm.") == true) {
+                        if (wechatSearchWindow && name == "com.tencent.mm.ui.LauncherUI") contactStepIndex = 0
+                        wechatSearchWindow = false
+                    }
+                }
+                // 点击只触发复核，不能把打开面板算成已经拨号。
+                scheduleSoon()
+                return
+            }
             if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
                 val curStep = cg.steps.getOrNull(contactStepIndex)
                 val routes = UsageGuideSteps.contactClickRoutes[cg.id].orEmpty()
@@ -292,8 +343,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
                                 nextButton?.text = if (dest >= cg.steps.lastIndex ||
                                     cg.steps[dest].id in UsageGuideSteps.contactBranchEnds[cg.id].orEmpty()
                                 ) "完成" else "下一步"
-                                handler.removeCallbacks(tickRunnable)
-                                handler.postDelayed(tickRunnable, 350L)
+                                scheduleFrame(350L)
                                 return
                             }
                         }
@@ -301,7 +351,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 }
                 val clicked = Rect()
                 event.source?.getBoundsInScreen(clicked)
-                val target = lastTarget ?: contactHiddenClickRect
+                val target = lastTarget
                 if (!clicked.isEmpty && target != null &&
                     target.contains(clicked.centerX(), clicked.centerY())
                 ) {
@@ -347,11 +397,11 @@ class UsageGuideSession(private val service: AccessibilityService) {
             ?: return release()
         if (riskOverlayView?.visibility == View.VISIBLE) return release()
         isActive = false
+        refreshDeadline.clear()
         handler.removeCallbacksAndMessages(null)
         removeWindows()
         pendingFrame = null
         confirmClickedAt = null
-        contactHiddenClickRect = null
         visibleSettingsStep = null
         wireless = null
         completion.reset()
@@ -361,29 +411,30 @@ class UsageGuideSession(private val service: AccessibilityService) {
             lastContactAutoAt = stepShownAt
             isActive = true
             ensureWindows()
-            handler.post(tickRunnable)
+            scheduleFrame(0L)
         }, end = ::release)
     }
 
     fun release() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) tabReader?.close()
+        tabReader = null
         undo.clear()
         completion.reset()
         visibleSettingsStep = null
         isActive = false
+        refreshDeadline.clear()
         handler.removeCallbacksAndMessages(null)
         removeWindows()
         pendingFrame = null
         confirmClickedAt = null
         settingsGuide = null
         contactGuide = null
-        contactHiddenClickRect = null
         practiceLevel = 1
         wireless = null
     }
 
     private fun scheduleSoon() {
-        handler.removeCallbacks(tickRunnable)
-        handler.postDelayed(tickRunnable, 420L)
+        scheduleFrame(420L)
     }
 
     private fun advanceNext() {
@@ -392,6 +443,13 @@ class UsageGuideSession(private val service: AccessibilityService) {
             return
         }
         if (contactGuide != null) {
+            if (contactGuide?.id in WechatPractice.courses) {
+                if (!wechatConfirm) return
+                // 确认按钮出现后用户可能切换了页面，先核对当前帧。
+                refreshFrame()
+                if (isActive && wechatConfirm) finishGuide()
+                return
+            }
             val now = android.os.SystemClock.uptimeMillis()
             if (now - lastAdvanceAt < 650L) return
             lastAdvanceAt = now
@@ -406,8 +464,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             stepShownAt = android.os.SystemClock.uptimeMillis()
             missTicks = 0
             nextButton?.text = if (contactStepIndex >= lastIndex) "完成" else "下一步"
-            handler.removeCallbacks(tickRunnable)
-            handler.postDelayed(tickRunnable, 350L)
+            scheduleFrame(350L)
             return
         }
         val now = android.os.SystemClock.uptimeMillis()
@@ -420,8 +477,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         stepIndex++
         missTicks = 0
         nextButton?.text = if (stepIndex >= steps.lastIndex) "完成" else "下一步"
-        handler.removeCallbacks(tickRunnable)
-        handler.postDelayed(tickRunnable, 350L)
+        scheduleFrame(350L)
     }
 
     private fun advancePrev() {
@@ -433,6 +489,8 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
         if (contactGuide != null) {
             val cg = contactGuide!!
+            wechatActionStep = null
+            wechatConfirm = false
             val curId = cg.steps.getOrNull(contactStepIndex)?.id
             val routeBack = UsageGuideSteps.contactClickRoutes[cg.id].orEmpty()
                 .firstOrNull { it.toStepId == curId }
@@ -448,19 +506,17 @@ class UsageGuideSession(private val service: AccessibilityService) {
             stepShownAt = android.os.SystemClock.uptimeMillis()
             nextButton?.text = "下一步"
             missTicks = 0
-            handler.removeCallbacks(tickRunnable)
-            handler.postDelayed(tickRunnable, 120L)
+            scheduleFrame(120L)
             return
         }
         if (stepIndex <= 0) return
         stepIndex--
         missTicks = 0
         nextButton?.text = "下一步"
-        handler.removeCallbacks(tickRunnable)
-        handler.postDelayed(tickRunnable, 120L)
+        scheduleFrame(120L)
     }
 
-    private fun finishGuide() {
+    private fun finishGuide(keepForeground: Boolean = false) {
         val finishedId = settingsGuide?.id ?: contactGuide?.id
         if (finishedId != null) {
             LearningLocalStore.progressStore(service).recordCompletion(
@@ -468,6 +524,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             )
         }
         release()
+        if (keepForeground) return
         val home = Intent(service, MainActivity::class.java).addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         )
@@ -489,7 +546,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
             riskOverlayView?.visibility = View.GONE
             canvasView?.visibility = View.GONE
             barView?.visibility = View.GONE
-            updateTouchShields(emptyList(), false)
+            clearInteraction()
             return
         }
         canvasView?.visibility = View.VISIBLE
@@ -528,14 +585,14 @@ class UsageGuideSession(private val service: AccessibilityService) {
         lastRenderedHint = hint
         lastTarget = target
         touchHoles = listOfNotNull(target, extra)
-        shieldActive = shield
+        shieldActive = shield && touchHoles.isNotEmpty()
         val chosenBarTop = positionBar(target)
         val barH = if ((barView?.height ?: 0) > 0) barView!!.height else dp(60)
         val instruction = instructionView
         if (instruction != null && instruction.text.toString() != hint) instruction.text = hint
-        canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview, instruction != null)
+        canvasView?.setStep(touchHoles, if (instruction == null) hint else "", chosenBarTop, chosenBarTop + barH, preview, instruction != null, shieldActive)
         canvasView?.setGesture(gesture)
-        updateTouchShields(touchHoles, shield)
+        updateTouchShields(touchHoles, shieldActive)
     }
 
     private fun ensureWindows() {
@@ -549,10 +606,14 @@ class UsageGuideSession(private val service: AccessibilityService) {
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT
             )
+            if (android.os.Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0)
+            if (android.os.Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             windowManager.addView(overlay, lp)
             canvasView = overlay
             overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                if (isActive) updateTouchShields(touchHoles, shieldActive)
+                if (isActive && canvasView === overlay && overlay.visibility == View.VISIBLE)
+                    updateTouchShields(touchHoles, shieldActive)
             }
         }
         ensureTouchShields()
@@ -584,7 +645,10 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 bar.addView(exit, barButtonLp())
             } else {
                 prevButton = makeBarButton("上一步", false, minWidthDp = 60, textSizeSp = 16f) { advancePrev() }.also { bar.addView(it, barButtonLp()) }
-                nextButton = makeBarButton("下一步", true, minWidthDp = 60, textSizeSp = 16f) { advanceNext() }.also { bar.addView(it, barButtonLp()) }
+                nextButton = makeBarButton("下一步", true, minWidthDp = 60, textSizeSp = 16f) { advanceNext() }.also {
+                    if (contactGuide?.id in WechatPractice.courses) it.visibility = View.GONE
+                    bar.addView(it, barButtonLp())
+                }
                 bar.addView(makeBarButton("再说一遍", false, minWidthDp = 70, textSizeSp = 15f) { repeatCurrentHint() }, barButtonLp())
                 bar.addView(makeBarButton("退出", false, minWidthDp = 56, textSizeSp = 16f) { exitWithUndo() }, barButtonLp())
             }
@@ -698,7 +762,22 @@ class UsageGuideSession(private val service: AccessibilityService) {
         return Rect.intersects(expanded, Rect(barLeft, barTop, barRight, barBottom))
     }
 
+    private fun clearWechatAction() {
+        wechatActionStep = null
+        wechatConfirm = false
+        if (contactGuide?.id in WechatPractice.courses) nextButton?.visibility = View.GONE
+    }
+
+    private fun clearInteraction() {
+        clearWechatAction()
+        lastTarget = null
+        touchHoles = emptyList()
+        shieldActive = false
+        updateTouchShields(emptyList(), false)
+    }
+
     private fun removeWindows() {
+        clearInteraction()
         touchShields.forEach { (view, _) -> runCatching { windowManager.removeView(view) } }
         touchShields.clear()
         canvasView?.let { runCatching { windowManager.removeView(it) } }
@@ -709,13 +788,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
         barLp = null
         riskOverlayView?.let { runCatching { windowManager.removeView(it) } }
         riskOverlayView = null
-        revealUntil = 0L
         lastRenderedHint = ""
         nextButton = null
         prevButton = null
-        lastTarget = null
-        touchHoles = emptyList()
-        shieldActive = false
     }
 
     private fun ensureTouchShields() {
@@ -736,7 +811,12 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             val params = WindowManager.LayoutParams(
                 1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+            ).apply {
+                gravity = Gravity.TOP or Gravity.LEFT
+                if (android.os.Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                if (android.os.Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
+            }
             windowManager.addView(blocker, params)
             touchShields.add(blocker to params)
         }
@@ -949,17 +1029,28 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun refreshContactGuide(guide: UsageGuide, root: AccessibilityNodeInfo?, pkg: String) {
-        contactHiddenClickRect = null
         if (root == null) {
+            clearWechatAction()
             setRiskOverlay(null)
             renderStep(null, "正在识别当前页面", false)
             return
         }
         val allowed = guide.steps.flatMap { it.page.packages }.toSet() + guide.targetPackage
         if (pkg !in allowed) {
+            clearWechatAction()
             setRiskOverlay(null)
             renderStep(null, "请回到刚才的应用", false)
             return
+        }
+        if (guide.id in WechatPractice.courses) {
+            wechatConfirm = false
+            nextButton?.visibility = View.GONE
+            if (wechatSearchWindow) {
+                clearWechatAction()
+                setRiskOverlay(null)
+                renderStep(null, "请自己搜索并选择家人", false)
+                return
+            }
         }
         val nodes = mutableListOf<PageNode>()
         var passwordVisible = false
@@ -970,8 +1061,9 @@ class UsageGuideSession(private val service: AccessibilityService) {
                 passwordVisible = true
                 return
             }
-            val text = node.text?.toString().orEmpty()
-            val desc = node.contentDescription?.toString().orEmpty()
+            val wechat = guide.id in WechatPractice.courses
+            val text = if (!wechat) node.text?.toString().orEmpty() else if (node.isEditable) "" else WechatPractice.label(node.text)
+            val desc = if (!wechat) node.contentDescription?.toString().orEmpty() else if (node.isEditable) "" else WechatPractice.label(node.contentDescription)
             if (node.isVisibleToUser && (text.isNotBlank() || desc.isNotBlank() || node.className != null)) {
                 val r = Rect()
                 node.getBoundsInScreen(r)
@@ -1007,11 +1099,73 @@ class UsageGuideSession(private val service: AccessibilityService) {
             return
         }
         val screenW = service.resources.displayMetrics.widthPixels
-        val screenH = service.resources.displayMetrics.heightPixels
+        val screenH = if (android.os.Build.VERSION.SDK_INT >= 30 && pkg == "com.tencent.mm")
+            windowManager.currentWindowMetrics.bounds.height() else service.resources.displayMetrics.heightPixels
         val screen = ScreenRect(0, 0, screenW, screenH)
-        val snapshot = PageSnapshot(pkg, nodes)
-        val matcher = PageStepMatcher
         var step = guide.steps[contactStepIndex.coerceIn(0, guide.steps.lastIndex)]
+        val wechat = guide.id in WechatPractice.courses
+        val needsTabOcr = pkg == "com.tencent.mm" && (!wechat || wechatLauncher) &&
+            nodes.none { it.text.isNotBlank() || it.desc.isNotBlank() }
+        if (needsTabOcr) {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val tabStep = if (wechat && step.id == "open_search") "open_contacts" else step.id
+                nodes.addAll(tabReader?.read(tabStep, screenW, screenH, guide.id in WechatPractice.searchCourses).orEmpty())
+            }
+            if (guide.id in WechatPractice.searchCourses && step.id in setOf("open_contacts", "open_search") &&
+                nodes.any { it.text == "通讯录" && it.selected }) {
+                contactStepIndex = 1
+                val icon = nodes.singleOrNull { it.desc == "搜索" }?.bounds
+                setRiskOverlay(null)
+                renderStep(icon?.let { Rect(it.left, it.top, it.right, it.bottom) },
+                    if (icon == null) "已到通讯录，找上方搜索" else "点放大镜搜索", icon != null)
+                return
+            }
+            if (step.id == "open_contacts" && nodes.any { it.selected && it.text == "通讯录" }) {
+                setRiskOverlay(null)
+                val next = guide.steps.getOrNull(contactStepIndex + 1)
+                renderStep(null, next?.hintShort ?: "已到通讯录", false)
+                return
+            }
+            if (wechat && step.id == "pick_contact") {
+                setRiskOverlay(null)
+                renderStep(null, "请自己搜索并选择家人", false)
+                return
+            }
+            if (nodes.none { it.text.isNotBlank() }) {
+                setRiskOverlay(null)
+                renderStep(null, "暂时看不清，请回微信首页", false)
+                return
+            }
+        }
+        val snapshot = PageSnapshot(pkg, nodes)
+        if (wechat) {
+            if (step.id == "hold_to_talk" && nodes.any { it.text == "松开发送" || it.desc == "松开发送" })
+                wechatActionStep = step.id
+            val cancelled = setOf("松开取消","取消发送","说话时间太短","发送失败")
+            if (nodes.any { it.text in cancelled || it.desc in cancelled })
+                wechatActionStep = null
+            val frame = WechatPractice.resolve(guide, contactStepIndex, snapshot, screen, wechatActionStep == step.id)
+            setRiskOverlay(frame.risk)
+            if (frame.risk != null) return
+            if (frame.done) return finishGuide(keepForeground = true)
+            if (contactStepIndex != frame.step) {
+                stepShownAt = SystemClock.uptimeMillis()
+                wechatActionStep = null
+            }
+            wechatConfirm = frame.confirm
+            if (frame.confirm) {
+                nextButton?.text = "已发送"
+                nextButton?.visibility = View.VISIBLE
+            }
+            contactStepIndex = frame.step
+            val current = guide.steps[frame.step]
+            val target = frame.target?.let { Rect(it.left, it.top, it.right, it.bottom) }
+            val hint = frame.hint ?: if (practiceLevel == 1) current.hintFull else current.hintShort
+            val shield = target != null && current.action?.overlayTouchMode?.name == "SHIELD_OUTSIDE_HOLE"
+            renderStep(target, hint, shield)
+            return
+        }
+        val matcher = PageStepMatcher
         var result = matcher.resolve(guide.id, step, snapshot, screen)
         val now = android.os.SystemClock.uptimeMillis()
         val succ = step.success
@@ -1053,16 +1207,11 @@ class UsageGuideSession(private val service: AccessibilityService) {
         setRiskOverlay(null)
         val overlayMode = GuideOverlayMode.decide(false, step.action?.overlayTouchMode?.name)
         val targetRect = result.targetRect?.let { Rect(it.left, it.top, it.right, it.bottom) }
-        val shield = overlayMode == GuideOverlayMode.SHIELD_HOLE && targetRect != null
-        val elapsed = now - stepShownAt
-        val hideBox = now > revealUntil &&
-            ((practiceLevel == 2 && elapsed < 8000L) || (practiceLevel == 3 && elapsed < 25000L))
-        if (hideBox) {
-            contactHiddenClickRect = targetRect
-            renderStep(null, step.hintShort, false)
-        } else {
-            renderStep(targetRect, step.hintShort, shield, gesture = buildGesture(step, result, targetRect))
-        }
+        val shield = targetRect != null && (overlayMode == GuideOverlayMode.SHIELD_HOLE ||
+            step.id == "open_dialpad" || step.id == "tap_forward_menu")
+        val hint = if (practiceLevel == 1) step.hintFull else step.hintShort
+        // 避免手势动画盖住下一帧要识别的文字。
+        renderStep(targetRect, hint, shield, gesture = if (needsTabOcr) null else buildGesture(step, result, targetRect))
     }
 
     private fun buildGesture(
@@ -1111,7 +1260,6 @@ class UsageGuideSession(private val service: AccessibilityService) {
     }
 
     private fun repeatCurrentHint() {
-        revealUntil = android.os.SystemClock.uptimeMillis() + 4000L
         refreshFrame()
         if (lastRenderedHint.isNotBlank()) barView?.announceForAccessibility(lastRenderedHint)
     }
@@ -1126,7 +1274,7 @@ class UsageGuideSession(private val service: AccessibilityService) {
         }
         canvasView?.visibility = View.GONE
         barView?.visibility = View.GONE
-        updateTouchShields(emptyList(), false)
+        clearInteraction()
         if (existing != null) {
             existing.visibility = View.VISIBLE
             return
@@ -1249,6 +1397,7 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
     private var barBottomScreen: Int = 0
     private var previewOnly: Rect? = null
     private var strongHighlight = false
+    private var dimOutside = false
     private var gestureSpec: GestureSpec? = null
     private var gestureStartAt = android.os.SystemClock.uptimeMillis()
     private val gestureDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1298,9 +1447,9 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         super.onDetachedFromWindow()
     }
 
-    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?, strong: Boolean) {
+    fun setStep(newTargets: List<Rect>, newHint: String, barTopY: Int, barBottomY: Int, preview: Rect?, strong: Boolean, dim: Boolean) {
         if (targets == newTargets && hint == newHint && barTopScreen == barTopY &&
-            barBottomScreen == barBottomY && previewOnly == preview && strongHighlight == strong
+            barBottomScreen == barBottomY && previewOnly == preview && strongHighlight == strong && dimOutside == dim
         ) return
         targets = newTargets.map { Rect(it) }
         hint = newHint
@@ -1308,6 +1457,7 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
         barBottomScreen = barBottomY
         previewOnly = preview?.let { Rect(it) }
         strongHighlight = strong
+        dimOutside = dim
         invalidate()
     }
 
@@ -1319,16 +1469,12 @@ private class UsageGuideCanvasView(context: android.content.Context) : View(cont
 
         val loc = IntArray(2)
         getLocationOnScreen(loc)
-        val pad = if (strongHighlight) 0f else 8f * density
-        val holes = targets.map {
-            RectF(it.left - loc[0] - pad, it.top - loc[1] - pad,
-                it.right - loc[0] + pad, it.bottom - loc[1] + pad)
-        }
+        val holes = targets.map { RectF(it).apply { offset(-loc[0].toFloat(), -loc[1].toFloat()) } }
         canvas.save()
         holes.forEach { canvas.clipOutRect(it) }
         val preview = previewOnly?.let { RectF(it).apply { offset(-loc[0].toFloat(), -loc[1].toFloat()) } }
         preview?.let { canvas.clipOutRect(it) }
-        canvas.drawRect(0f, 0f, w, h, maskPaint)
+        if (dimOutside && holes.isNotEmpty()) canvas.drawRect(0f, 0f, w, h, maskPaint)
         canvas.restore()
         borderPaint.color = if (strongHighlight) Color.parseColor("#007748") else Color.parseColor("#2F6B52")
         borderPaint.strokeWidth = (if (strongHighlight) 5f else 3.5f) * density
